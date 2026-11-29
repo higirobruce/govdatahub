@@ -88,7 +88,7 @@ export class UpdateSettingsDto {
   // Catalog Integration
   @IsOptional()
   catalogConfig?: {
-    provider: 'openmetadata';
+    provider: 'openmetadata' | 'datahub';
     host: string;
     jwtToken?: string; // plaintext on write; encrypted at rest
     enabled: boolean;
