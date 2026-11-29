@@ -13,6 +13,7 @@ import { LineageModule } from '../lineage/lineage.module';
 import { CatalogController } from './catalog.controller';
 import { CatalogService } from './catalog.service';
 import { OpenMetadataClientService } from './openmetadata-client.service';
+import { DataHubClientService } from './datahub-client.service';
 
 @Module({
   imports: [
@@ -23,7 +24,7 @@ import { OpenMetadataClientService } from './openmetadata-client.service';
     LineageModule,
   ],
   controllers: [CatalogController],
-  providers: [CatalogService, OpenMetadataClientService],
+  providers: [CatalogService, OpenMetadataClientService, DataHubClientService],
   exports: [CatalogService],
 })
 export class CatalogModule {}

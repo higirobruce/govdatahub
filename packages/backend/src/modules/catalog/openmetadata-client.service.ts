@@ -1,8 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import axios, { AxiosInstance } from 'axios';
+import { ICatalogClient } from './catalog-client.interface';
 
 @Injectable()
-export class OpenMetadataClientService {
+export class OpenMetadataClientService implements ICatalogClient {
   private readonly logger = new Logger(OpenMetadataClientService.name);
   private client: AxiosInstance | null = null;
 

@@ -20,8 +20,10 @@ export interface CatalogSyncResult {
   categories: CatalogSyncCategories;
 }
 
+export type CatalogProvider = 'openmetadata' | 'datahub';
+
 export interface CatalogConfig {
-  provider: 'openmetadata';
+  provider: CatalogProvider;
   host: string;
   jwtToken?: string; // masked on read (••••••••), plaintext on write
   enabled: boolean;
@@ -101,7 +103,7 @@ export interface UpdateSettingsDto {
   enableQueryHistory?: boolean;
   enableQuerySharing?: boolean;
   catalogConfig?: {
-    provider: 'openmetadata';
+    provider: CatalogProvider;
     host: string;
     jwtToken?: string;
     enabled: boolean;

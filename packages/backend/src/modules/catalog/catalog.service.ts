@@ -14,6 +14,8 @@ import { ConnectionsService } from '../connections/connections.service';
 import { SchemaService } from '../schema/schema.service';
 import { LineageBuilderService } from '../lineage/lineage-builder.service';
 import { OpenMetadataClientService } from './openmetadata-client.service';
+import { DataHubClientService } from './datahub-client.service';
+import { ICatalogClient } from './catalog-client.interface';
 import { SyncResult } from './dto/sync-result.dto';
 
 // OM service type mapping
@@ -47,7 +49,10 @@ export class CatalogService {
     private schemaService: SchemaService,
     private lineageBuilderService: LineageBuilderService,
     private omClient: OpenMetadataClientService,
+    private dhClient: DataHubClientService,
   ) {}
+
+  private activeClient!: ICatalogClient;
 
   /** Load, validate and configure the OM client. Returns decrypted config or throws. */
   async loadAndConfigure(organizationId: string) {
@@ -61,15 +66,22 @@ export class CatalogService {
     }
 
     const token = this.encryptionService.decrypt(cfg.jwtToken);
-    this.omClient.configure(cfg.host, token);
+    if ((cfg.provider as string) === 'datahub') {
+      this.dhClient.configure(cfg.host, token);
+      this.activeClient = this.dhClient;
+    } else {
+      this.omClient.configure(cfg.host, token);
+      this.activeClient = this.omClient;
+    }
     return cfg;
   }
 
   async testConnection(organizationId: string): Promise<{ ok: boolean; message: string }> {
     try {
-      await this.loadAndConfigure(organizationId);
-      await this.omClient.testConnectivity();
-      return { ok: true, message: 'Connected to OpenMetadata successfully.' };
+      const cfg = await this.loadAndConfigure(organizationId);
+      await this.activeClient.testConnectivity();
+      const providerName = (cfg.provider as string) === 'datahub' ? 'DataHub' : 'OpenMetadata';
+      return { ok: true, message: `Connected to ${providerName} successfully.` };
     } catch (err: any) {
       return { ok: false, message: err?.response?.data?.message ?? err.message };
     }
@@ -130,7 +142,7 @@ export class CatalogService {
       const connections = await this.connectionsService.findAll(organizationId);
       for (const conn of connections) {
         try {
-          await this.omClient.upsertDatabaseService(`datagate.${conn.id}`, {
+          await this.activeClient.upsertDatabaseService(`datagate.${conn.id}`, {
             name: `datagate-${conn.id}`,
             displayName: conn.name,
             serviceType: OM_SERVICE_TYPE[conn.type] ?? 'CustomDatabase',
@@ -164,7 +176,7 @@ export class CatalogService {
           for (const schema of schemas) {
             // Upsert Database
             try {
-              await this.omClient.upsertDatabase({
+              await this.activeClient.upsertDatabase({
                 name: schema.name,
                 service: `datagate-${conn.id}`,
                 displayName: schema.name,
@@ -197,7 +209,7 @@ export class CatalogService {
                   // columns optional
                 }
 
-                await this.omClient.upsertTable({
+                await this.activeClient.upsertTable({
                   name: table.name,
                   databaseSchema: `datagate-${conn.id}.${schema.name}`,
                   displayName: table.name,
@@ -230,7 +242,7 @@ export class CatalogService {
     const result = new SyncResult();
     try {
       // Ensure pipeline service exists
-      await this.omClient.upsertPipelineService({
+      await this.activeClient.upsertPipelineService({
         name: 'datagate-pipelines',
         displayName: 'DataGate Pipelines',
         serviceType: 'CustomPipeline',
@@ -240,7 +252,7 @@ export class CatalogService {
       const transformations = await this.transformationRepo.find({ where: { organizationId } });
       for (const t of transformations) {
         try {
-          await this.omClient.upsertPipeline({
+          await this.activeClient.upsertPipeline({
             name: `transformation-${t.id}`,
             displayName: t.name,
             service: 'datagate-pipelines',
@@ -256,7 +268,7 @@ export class CatalogService {
       const pipelines = await this.pipelineRepo.find({ where: { organizationId } });
       for (const p of pipelines) {
         try {
-          await this.omClient.upsertPipeline({
+          await this.activeClient.upsertPipeline({
             name: `pipeline-${p.id}`,
             displayName: p.name,
             service: 'datagate-pipelines',
@@ -281,7 +293,7 @@ export class CatalogService {
       const graph = await this.lineageBuilderService.buildLineageGraph(organizationId, {});
       for (const edge of graph.edges) {
         try {
-          await this.omClient.putLineage({
+          await this.activeClient.putLineage({
             edge: {
               fromEntity: { id: edge.source, type: 'table' },
               toEntity: { id: edge.target, type: 'table' },
@@ -314,7 +326,7 @@ export class CatalogService {
         const batch = queries.slice(i, i + 100);
         for (const q of batch) {
           try {
-            await this.omClient.postQueryHistory({
+            await this.activeClient.postQueryHistory({
               query: { query: q.sqlQuery },
               queryDate: new Date(q.executedAt).getTime(),
               duration: q.executionTimeMs,
