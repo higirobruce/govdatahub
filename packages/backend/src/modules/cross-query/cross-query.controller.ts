@@ -2,6 +2,7 @@ import {
   Controller,
   Post,
   Get,
+  Patch,
   Delete,
   Body,
   Param,
@@ -186,6 +187,36 @@ export class CrossQueryController {
       generatedSql: query.generatedSql,
       createdAt: query.createdAt,
       updatedAt: query.updatedAt,
+    };
+  }
+
+  @Patch('saved/:id')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORG_ADMIN, UserRole.EDITOR)
+  @ApiOperation({ summary: 'Update saved query name or description' })
+  @ApiResponse({ status: 200, description: 'Query updated successfully' })
+  @ApiResponse({ status: 404, description: 'Query not found' })
+  async updateSavedQuery(
+    @Param('id') id: string,
+    @Body() dto: { name?: string; description?: string },
+    @CurrentUser() user: User,
+  ) {
+    const query = await this.savedQueryRepository.findOne({
+      where: { id, organizationId: user.organizationId },
+    });
+    if (!query) throw new NotFoundException('Saved query not found');
+
+    if (dto.name !== undefined) query.name = dto.name;
+    if (dto.description !== undefined) query.description = dto.description;
+    const result = await this.savedQueryRepository.save(query);
+
+    return {
+      id: result.id,
+      name: result.name,
+      description: result.description,
+      queryDefinition: result.queryDefinition,
+      generatedSql: result.generatedSql,
+      createdAt: result.createdAt,
+      updatedAt: result.updatedAt,
     };
   }
 

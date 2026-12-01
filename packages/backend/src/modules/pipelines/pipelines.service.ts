@@ -87,7 +87,7 @@ export class PipelinesService {
     if (dto.schedule !== undefined) pipeline.schedule = dto.schedule;
     if (dto.stopOnError !== undefined) pipeline.stopOnError = dto.stopOnError;
     if (dto.status !== undefined) pipeline.status = dto.status;
-    if (dto.definition !== undefined) pipeline.definition = dto.definition as any;
+    if (dto.definition !== undefined) pipeline.definition = dto.definition as import('../../database/entities/pipeline.entity').PipelineDefinition;
 
     const saved = await this.pipelinesRepository.save(pipeline);
 

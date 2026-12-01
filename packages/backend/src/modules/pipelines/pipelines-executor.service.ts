@@ -193,7 +193,7 @@ export class PipelinesExecutorService implements OnModuleInit {
         });
         if (!savedQuery) throw new Error(`SavedCrossQuery ${savedCrossQueryId} not found`);
         const result = await this.crossQueryExecutorService.executeCrossQuery(
-          savedQuery.queryDefinition as any,
+          savedQuery.queryDefinition as import('../cross-query/dto/query-definition.dto').QueryDefinitionDto,
           organizationId,
         );
         return { rowsProcessed: result.rowCount };

@@ -26,9 +26,11 @@ interface TermFormData {
   domain: string;
   owner: string;
   tags: string;
+  synonyms: string;
+  linkedColumns: string;
 }
 
-const EMPTY_FORM: TermFormData = { name: '', definition: '', domain: '', owner: '', tags: '' };
+const EMPTY_FORM: TermFormData = { name: '', definition: '', domain: '', owner: '', tags: '', synonyms: '', linkedColumns: '' };
 
 export default function GlossaryPage() {
   const { showToast } = useToast();
@@ -59,6 +61,10 @@ export default function GlossaryPage() {
       domain: term.domain ?? '',
       owner: term.owner ?? '',
       tags: (term.tags ?? []).join(', '),
+      synonyms: (term.synonyms ?? []).join(', '),
+      linkedColumns: (term.linkedColumns ?? [])
+        .map((lc: any) => [lc.schema, lc.table, lc.column].filter(Boolean).join('.'))
+        .join('\n'),
     });
     setShowModal(true);
   };
@@ -73,6 +79,18 @@ export default function GlossaryPage() {
         domain: form.domain || undefined,
         owner: form.owner || undefined,
         tags: form.tags ? form.tags.split(',').map((t) => t.trim()).filter(Boolean) : [],
+        synonyms: form.synonyms ? form.synonyms.split(',').map((s) => s.trim()).filter(Boolean) : [],
+        linkedColumns: form.linkedColumns
+          ? form.linkedColumns.split('\n').map((line) => line.trim()).filter(Boolean).map((line) => {
+              const parts = line.split('.');
+              return {
+                connectionId: '',
+                schema: parts.length >= 3 ? parts[0] : '',
+                table: parts.length >= 3 ? parts[1] : parts[0] ?? '',
+                column: parts.length >= 3 ? parts.slice(2).join('.') : parts[1] ?? '',
+              };
+            })
+          : [],
       };
       if (editingId) {
         await api.glossary.update(editingId, payload);
@@ -179,7 +197,21 @@ export default function GlossaryPage() {
                         <Tag className="h-2.5 w-2.5" />{tag}
                       </span>
                     ))}
+                    {(term.synonyms ?? []).map((s: string) => (
+                      <span key={s} className="text-[11px] bg-amber-50 text-amber-700 px-1.5 py-0.5 rounded-full italic">
+                        {s}
+                      </span>
+                    ))}
                   </div>
+                  {(term.linkedColumns ?? []).length > 0 && (
+                    <div className="flex flex-wrap gap-1 mt-1.5">
+                      {(term.linkedColumns as any[]).map((lc: any, i: number) => (
+                        <span key={i} className="text-[10px] font-mono bg-indigo-50 text-indigo-700 px-1.5 py-0.5 rounded">
+                          {[lc.schema, lc.table, lc.column].filter(Boolean).join('.')}
+                        </span>
+                      ))}
+                    </div>
+                  )}
                 </div>
                 <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                   <button
@@ -268,6 +300,26 @@ export default function GlossaryPage() {
                   onChange={(e) => setForm((f) => ({ ...f, tags: e.target.value }))}
                   className="w-full text-sm border border-[#e0e0e0] rounded-lg px-3 py-2 outline-none focus:border-[#1a1a1a]"
                   placeholder="kpi, revenue, quarterly"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-700 mb-1">Synonyms (comma-separated)</label>
+                <input
+                  type="text"
+                  value={form.synonyms}
+                  onChange={(e) => setForm((f) => ({ ...f, synonyms: e.target.value }))}
+                  className="w-full text-sm border border-[#e0e0e0] rounded-lg px-3 py-2 outline-none focus:border-[#1a1a1a]"
+                  placeholder="Net Revenue, Total Revenue"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-medium text-gray-700 mb-1">Linked columns (one per line: schema.table.column)</label>
+                <textarea
+                  value={form.linkedColumns}
+                  onChange={(e) => setForm((f) => ({ ...f, linkedColumns: e.target.value }))}
+                  rows={2}
+                  className="w-full text-sm font-mono border border-[#e0e0e0] rounded-lg px-3 py-2 outline-none focus:border-[#1a1a1a] resize-none"
+                  placeholder={'public.orders.total_amount\npublic.invoices.amount'}
                 />
               </div>
             </div>

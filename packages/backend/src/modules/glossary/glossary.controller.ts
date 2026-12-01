@@ -48,6 +48,8 @@ export class GlossaryController {
       domain?: string;
       owner?: string;
       tags?: string[];
+      synonyms?: string[];
+      linkedColumns?: { connectionId: string; schema: string; table: string; column: string }[];
     },
   ) {
     const term = this.repo.create({
@@ -58,6 +60,8 @@ export class GlossaryController {
       domain: body.domain ?? null,
       owner: body.owner ?? null,
       tags: body.tags ?? [],
+      synonyms: body.synonyms ?? [],
+      linkedColumns: body.linkedColumns ?? [],
     });
     return this.repo.save(term);
   }
@@ -74,6 +78,8 @@ export class GlossaryController {
       domain?: string;
       owner?: string;
       tags?: string[];
+      synonyms?: string[];
+      linkedColumns?: { connectionId: string; schema: string; table: string; column: string }[];
     },
   ) {
     const term = await this.repo.findOneOrFail({
@@ -84,6 +90,8 @@ export class GlossaryController {
     if (body.domain !== undefined) term.domain = body.domain || null;
     if (body.owner !== undefined) term.owner = body.owner || null;
     if (body.tags !== undefined) term.tags = body.tags;
+    if (body.synonyms !== undefined) term.synonyms = body.synonyms;
+    if (body.linkedColumns !== undefined) term.linkedColumns = body.linkedColumns;
     return this.repo.save(term);
   }
 
