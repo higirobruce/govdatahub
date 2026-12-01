@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import useSWR from 'swr';
@@ -13,6 +13,7 @@ import {
   resolveBindings,
 } from '@/components/DashboardBuilder/useDashboardFilters';
 import { SavedQueryWidget } from '@/components/DashboardBuilder/SavedQueryWidget';
+import { RefreshCw } from 'lucide-react';
 
 const ResponsiveGrid = WidthProvider(ResponsiveGridLayout);
 const BREAKPOINTS = { lg: 1200, md: 996, sm: 768, xs: 480, xxs: 0 };
@@ -51,6 +52,18 @@ function DashboardView({
   dashboard: NonNullable<ReturnType<typeof useSWR>['data']> | any;
 }) {
   const { values, setValue, reset } = useDashboardFilters(dashboard.filters);
+  const [refreshTick, setRefreshTick] = useState(0);
+  const [lastRefreshedAt, setLastRefreshedAt] = useState<Date | null>(null);
+
+  useEffect(() => {
+    const intervalSeconds = dashboard.refreshIntervalSeconds;
+    if (!intervalSeconds || intervalSeconds <= 0) return;
+    const id = setInterval(() => {
+      setRefreshTick(t => t + 1);
+      setLastRefreshedAt(new Date());
+    }, intervalSeconds * 1000);
+    return () => clearInterval(id);
+  }, [dashboard.refreshIntervalSeconds]);
 
   const handleCrossFilter = (filterName: string, value: string) => {
     const current = values[filterName];
@@ -100,9 +113,18 @@ function DashboardView({
             </p>
           )}
         </div>
-        <span className="text-xs font-mono text-muted-foreground">
-          {dashboard.widgets?.length ?? 0} widgets · {dashboard.filters?.length ?? 0} filters
-        </span>
+        <div className="flex items-center gap-3 text-xs font-mono text-muted-foreground">
+          <span>{dashboard.widgets?.length ?? 0} widgets · {dashboard.filters?.length ?? 0} filters</span>
+          {dashboard.refreshIntervalSeconds > 0 && (
+            <span className="flex items-center gap-1 text-blue-500">
+              <RefreshCw className="w-3 h-3 animate-spin" style={{ animationDuration: `${dashboard.refreshIntervalSeconds}s` }} />
+              every {dashboard.refreshIntervalSeconds}s
+              {lastRefreshedAt && (
+                <span className="text-muted-foreground">· last {lastRefreshedAt.toLocaleTimeString()}</span>
+              )}
+            </span>
+          )}
+        </div>
       </header>
 
       <DashboardFilterBar
@@ -128,7 +150,10 @@ function DashboardView({
           margin={[12, 12]}
         >
           {(dashboard.widgets ?? []).map((widget: DashboardWidget) => {
-            const params = resolveBindings(widget.parameterBindings, values);
+            const hasDataSource = !!(widget as any).dataSource;
+            const params = hasDataSource
+              ? (values as Record<string, unknown>)
+              : resolveBindings(widget.parameterBindings, values);
             return (
               <div
                 key={widget.id}
@@ -138,6 +163,7 @@ function DashboardView({
                   <SavedQueryWidget
                     widget={widget}
                     parameters={params}
+                    refreshTick={refreshTick}
                     onCrossFilter={handleCrossFilter}
                   />
                 </div>

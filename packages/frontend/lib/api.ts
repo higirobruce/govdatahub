@@ -242,6 +242,11 @@ export const api = {
       request(`/cross-query/saved/${id}`, {
         method: 'DELETE',
       }),
+    executeRaw: (sql: string, limit?: number): Promise<{ rows: any[]; fields: { name: string }[] }> =>
+      request('/cross-query/execute-raw', {
+        method: 'POST',
+        body: JSON.stringify({ sql, limit }),
+      }),
   },
 
   // Saved Dashboards
@@ -1012,6 +1017,7 @@ export interface Dashboard {
   widgets: DashboardWidget[];
   layout: DashboardLayoutItem[];
   filters: DashboardFilterDef[];
+  refreshIntervalSeconds?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -1022,6 +1028,7 @@ export interface DashboardCreatePayload {
   widgets?: DashboardWidget[];
   layout?: DashboardLayoutItem[];
   filters?: DashboardFilterDef[];
+  refreshIntervalSeconds?: number;
 }
 
 export interface ExplainSqlResponse {

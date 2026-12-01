@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import useSWR from 'swr';
 import { api, type DashboardWidget } from '@/lib/api';
+import { interpolateSql } from '@/lib/sql-params';
 import { BarChart } from '@/components/charts/BarChart';
 import { LineChart } from '@/components/charts/LineChart';
 import { PieChart } from '@/components/charts/PieChart';
@@ -18,15 +19,17 @@ import { TableChart } from '@/components/charts/TableChart';
 interface Props {
   widget: DashboardWidget;
   parameters: Record<string, unknown>;
+  refreshTick?: number;
   onCrossFilter?: (filterName: string, value: string) => void;
 }
 
-export function SavedQueryWidget({ widget, parameters, onCrossFilter }: Props) {
-  const ds = (widget as any).dataSource as { connectionId?: string; sql?: string; xColumn?: string; yColumn?: string; groupBy?: string; refreshInterval?: number } | undefined;
-  const hasDataSource = !!(ds?.connectionId && ds?.sql);
+export function SavedQueryWidget({ widget, parameters, refreshTick = 0, onCrossFilter }: Props) {
+  const ds = (widget as any).dataSource as { connectionId?: string; sql?: string; xColumn?: string; yColumn?: string; groupBy?: string; refreshInterval?: number; crossQuery?: boolean } | undefined;
+  const isCrossQuery = !!(ds?.crossQuery && ds?.sql);
+  const hasDataSource = isCrossQuery || !!(ds?.connectionId && ds?.sql);
 
   const swrKey = widget.savedQueryId && !hasDataSource
-    ? ['saved-query-execute', widget.savedQueryId, stableKey(parameters)]
+    ? ['saved-query-execute', widget.savedQueryId, stableKey(parameters), refreshTick]
     : null;
 
   const { data: sqData, error: sqError, isLoading: sqLoading } = useSWR(
@@ -40,24 +43,30 @@ export function SavedQueryWidget({ widget, parameters, onCrossFilter }: Props) {
   const [liveError, setLiveError] = useState<string | null>(null);
 
   const fetchDirect = useCallback(async () => {
-    if (!ds?.connectionId || !ds?.sql) return;
+    if (!ds?.sql) return;
     setLiveLoading(true);
     setLiveError(null);
     try {
-      const result = await api.queries.chartData({
-        connectionId: ds.connectionId,
-        sql: ds.sql,
-        xColumn: ds.xColumn,
-        yColumn: ds.yColumn,
-        groupBy: ds.groupBy,
-      });
+      const resolvedSql = interpolateSql(ds.sql, parameters as Record<string, unknown>);
+      let result: any;
+      if (isCrossQuery) {
+        result = await (api.crossQuery as any).executeRaw(resolvedSql);
+      } else {
+        result = await api.queries.chartData({
+          connectionId: ds.connectionId!,
+          sql: resolvedSql,
+          xColumn: ds.xColumn,
+          yColumn: ds.yColumn,
+          groupBy: ds.groupBy,
+        });
+      }
       setLiveData(result);
     } catch (err) {
       setLiveError(err instanceof Error ? err.message : 'Failed to load');
     } finally {
       setLiveLoading(false);
     }
-  }, [ds?.connectionId, ds?.sql, ds?.xColumn, ds?.yColumn, ds?.groupBy]);
+  }, [ds?.connectionId, ds?.sql, ds?.xColumn, ds?.yColumn, ds?.groupBy, isCrossQuery, parameters]);
 
   useEffect(() => {
     if (!hasDataSource) return;
@@ -66,7 +75,7 @@ export function SavedQueryWidget({ widget, parameters, onCrossFilter }: Props) {
       ? setInterval(fetchDirect, ds.refreshInterval * 1000)
       : null;
     return () => { if (interval) clearInterval(interval); };
-  }, [hasDataSource, fetchDirect, ds?.refreshInterval]);
+  }, [hasDataSource, fetchDirect, ds?.refreshInterval, refreshTick]);
 
   const title = widget.title ?? widget.savedQueryId ?? '';
 

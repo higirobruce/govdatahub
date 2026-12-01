@@ -34,6 +34,7 @@ export default function DashboardsPage() {
   const [crossFilter, setCrossFilter] = useState<CrossFilter | null>(null);
   const [dashboardFilters, setDashboardFilters] = useState<DashboardFilterDef[]>([]);
   const [showFilterEditor, setShowFilterEditor] = useState(false);
+  const [refreshIntervalSeconds, setRefreshIntervalSeconds] = useState(0);
 
   const { data: savedDashboards, isLoading: savedLoading } = useSWR<SavedDashboard[]>(
     'saved-dashboards',
@@ -140,7 +141,13 @@ export default function DashboardsPage() {
 
   const handleSaveDashboard = async () => {
     try {
-      const dashboardData = { name: dashboardName, widgets: widgets as any[], layout, filters: dashboardFilters };
+      const dashboardData = {
+        name: dashboardName,
+        widgets: widgets as any[],
+        layout,
+        filters: dashboardFilters,
+        refreshIntervalSeconds: refreshIntervalSeconds || undefined,
+      };
       if (currentDashboardId) {
         await api.dashboards.update(currentDashboardId, dashboardData);
       } else {
@@ -159,6 +166,7 @@ export default function DashboardsPage() {
     setLayout(dashboard.layout);
     setCurrentDashboardId(dashboard.id ?? null);
     setDashboardFilters((dashboard as any).filters ?? []);
+    setRefreshIntervalSeconds((dashboard as any).refreshIntervalSeconds ?? 0);
     setGlobalFilters({});
     showToast(`Dashboard "${dashboard.name}" loaded successfully!`, 'success');
   };
@@ -235,6 +243,19 @@ export default function DashboardsPage() {
               className="px-3 py-2 border border-[#e8e8e8] rounded-md text-[14px] font-semibold min-w-[200px] focus:outline-none focus:ring-2 focus:ring-[#60a5fa]"
               placeholder="Dashboard name..."
             />
+            <div className="h-6 w-px bg-[#e8e8e8]" />
+            <select
+              value={refreshIntervalSeconds}
+              onChange={(e) => setRefreshIntervalSeconds(Number(e.target.value))}
+              className="px-2 py-2 border border-[#e8e8e8] rounded text-xs text-[#555555] focus:outline-none focus:ring-1 focus:ring-[#60a5fa] bg-white"
+              title="Dashboard auto-refresh interval"
+            >
+              <option value={0}>No auto-refresh</option>
+              <option value={30}>Every 30s</option>
+              <option value={60}>Every 1 min</option>
+              <option value={300}>Every 5 min</option>
+              <option value={900}>Every 15 min</option>
+            </select>
             <div className="h-6 w-px bg-[#e8e8e8]" />
             <span className="text-sm text-[#aaaaaa]">
               {widgets.length} {widgets.length === 1 ? 'widget' : 'widgets'}

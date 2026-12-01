@@ -84,6 +84,9 @@ export class Dashboard {
   @Column('jsonb', { default: () => "'[]'::jsonb" })
   filters: DashboardFilterDef[];
 
+  @Column({ type: 'int', nullable: true, name: 'refresh_interval_seconds' })
+  refreshIntervalSeconds?: number;
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
 

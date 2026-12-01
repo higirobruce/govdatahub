@@ -9,7 +9,9 @@ import {
   HttpStatus,
   UseGuards,
   NotFoundException,
+  BadRequestException,
 } from '@nestjs/common';
+import { IsString, IsNotEmpty, IsOptional, IsInt, Min, Max } from 'class-validator';
 import {
   ApiTags,
   ApiOperation,
@@ -41,6 +43,21 @@ export class CrossQueryController {
     @InjectRepository(SavedCrossQuery)
     private readonly savedQueryRepository: Repository<SavedCrossQuery>,
   ) {}
+
+  @Post('execute-raw')
+  @Throttle({ default: { ttl: 60000, limit: 10 } })
+  @ApiOperation({ summary: 'Execute raw SQL on the main (metadata) database, which has FDW set up' })
+  @ApiResponse({ status: 200, description: 'Query executed' })
+  async executeRaw(
+    @Body() body: { sql: string; limit?: number },
+    @CurrentUser() user: User,
+  ): Promise<{ rows: any[]; fields: { name: string }[] }> {
+    if (!body?.sql || typeof body.sql !== 'string' || !body.sql.trim()) {
+      throw new BadRequestException('sql is required');
+    }
+    const limit = Math.min(body.limit ?? 1000, 10000);
+    return this.crossQueryExecutorService.executeRawOnMain(body.sql, limit);
+  }
 
   @Post('validate')
   @ApiOperation({ summary: 'Validate cross-database query definition' })

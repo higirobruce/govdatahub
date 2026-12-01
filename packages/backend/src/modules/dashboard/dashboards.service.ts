@@ -59,6 +59,7 @@ export class DashboardsService {
       widgets: (dto.widgets ?? []) as DashboardWidgetConfig[],
       layout: (dto.layout ?? []) as DashboardLayoutItem[],
       filters,
+      refreshIntervalSeconds: dto.refreshIntervalSeconds ?? null,
     });
     return this.repo.save(entity);
   }
@@ -81,6 +82,9 @@ export class DashboardsService {
     }
     if (dto.layout !== undefined) {
       d.layout = dto.layout as DashboardLayoutItem[];
+    }
+    if (dto.refreshIntervalSeconds !== undefined) {
+      d.refreshIntervalSeconds = dto.refreshIntervalSeconds;
     }
 
     return this.repo.save(d);
