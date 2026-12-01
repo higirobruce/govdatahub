@@ -242,6 +242,11 @@ export const api = {
       request(`/cross-query/saved/${id}`, {
         method: 'DELETE',
       }),
+    executeRaw: (sql: string, limit?: number): Promise<{ rows: any[]; fields: { name: string }[] }> =>
+      request('/cross-query/execute-raw', {
+        method: 'POST',
+        body: JSON.stringify({ sql, limit }),
+      }),
   },
 
   // Saved Dashboards
@@ -731,6 +736,20 @@ export const api = {
       }),
     remove: (id: string): Promise<void> =>
       request(`/dashboards/${id}`, { method: 'DELETE' }),
+    share: (
+      id: string,
+      body?: {
+        label?: string;
+        lockedFilters?: Record<string, string>;
+        exposedFilters?: string[];
+        expiresInDays?: number;
+      },
+    ): Promise<{ token: string; tokenId: string; expiresAt: string; shareUrl: string; embedCode: string }> =>
+      request(`/dashboards/${id}/share`, { method: 'POST', body: JSON.stringify(body ?? {}) }),
+    listShareTokens: (id: string): Promise<any[]> =>
+      request(`/dashboards/${id}/share-tokens`),
+    revokeShareToken: (dashboardId: string, tokenId: string): Promise<void> =>
+      request(`/dashboards/${dashboardId}/share-tokens/${tokenId}`, { method: 'DELETE' }),
   },
 
   dataProducts: {
@@ -1010,6 +1029,7 @@ export interface Dashboard {
   widgets: DashboardWidget[];
   layout: DashboardLayoutItem[];
   filters: DashboardFilterDef[];
+  refreshIntervalSeconds?: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -1020,6 +1040,7 @@ export interface DashboardCreatePayload {
   widgets?: DashboardWidget[];
   layout?: DashboardLayoutItem[];
   filters?: DashboardFilterDef[];
+  refreshIntervalSeconds?: number;
 }
 
 export interface ExplainSqlResponse {

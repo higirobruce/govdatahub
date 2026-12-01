@@ -143,6 +143,31 @@ export class CrossQueryExecutorService {
   }
 
   /**
+   * Run arbitrary SQL against the main metadata database (which has FDW set up).
+   * Used by dashboard widgets with crossQuery: true.
+   */
+  async executeRawOnMain(
+    sql: string,
+    limit = 1000,
+  ): Promise<{ rows: any[]; fields: { name: string }[] }> {
+    const queryRunner = this.dataSource.createQueryRunner();
+    try {
+      await queryRunner.connect();
+      const rows: any[] = await queryRunner.query(
+        `SELECT * FROM (${sql}) AS __raw LIMIT $1`,
+        [limit],
+      );
+      const fields =
+        rows.length > 0
+          ? Object.keys(rows[0]).map((name) => ({ name }))
+          : [];
+      return { rows, fields };
+    } finally {
+      await queryRunner.release();
+    }
+  }
+
+  /**
    * Infer field type from value
    */
   private inferType(value: any): string {

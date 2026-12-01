@@ -72,6 +72,7 @@ function RunStatusBadge({ status }: { status?: string | null }) {
 
 type RightPanel =
   | { type: 'create' }
+  | { type: 'edit'; check: any }
   | { type: 'detail'; check: any }
   | null;
 
@@ -254,6 +255,21 @@ export default function QualityPage() {
             </div>
           )}
 
+          {rightPanel?.type === 'edit' && (
+            <div className="bg-white rounded-xl border border-[#e8e8e8] p-6">
+              <h2 className="text-base font-semibold text-[#1a1a1a] mb-4">Edit quality check</h2>
+              <QualityCheckForm
+                existingCheck={rightPanel.check}
+                onSaved={async (updated) => {
+                  await mutateChecks();
+                  setRightPanel({ type: 'detail', check: updated });
+                  showToast('Quality check updated', 'success');
+                }}
+                onCancel={() => setRightPanel({ type: 'detail', check: rightPanel.check })}
+              />
+            </div>
+          )}
+
           {rightPanel?.type === 'detail' && (() => {
             const check = rightPanel.check;
             return (
@@ -280,7 +296,7 @@ export default function QualityPage() {
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => setRightPanel({ type: 'create' })}
+                        onClick={() => setRightPanel({ type: 'edit', check })}
                         className="gap-1.5"
                       >
                         <Pencil className="h-3.5 w-3.5" /> Edit

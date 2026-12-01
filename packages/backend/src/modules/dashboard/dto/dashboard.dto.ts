@@ -8,6 +8,7 @@ import {
   IsObject,
   IsOptional,
   IsString,
+  Max,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -145,6 +146,13 @@ export class CreateDashboardDto {
   @ValidateNested({ each: true })
   @Type(() => DashboardFilterDto)
   filters?: DashboardFilterDto[];
+
+  @ApiProperty({ required: false, description: 'Auto-refresh interval in seconds (0 = disabled)', minimum: 0, maximum: 3600 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(3600)
+  refreshIntervalSeconds?: number;
 }
 
 export class UpdateDashboardDto {
@@ -181,4 +189,11 @@ export class UpdateDashboardDto {
   @ValidateNested({ each: true })
   @Type(() => DashboardFilterDto)
   filters?: DashboardFilterDto[];
+
+  @ApiProperty({ required: false, minimum: 0, maximum: 3600 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(3600)
+  refreshIntervalSeconds?: number;
 }

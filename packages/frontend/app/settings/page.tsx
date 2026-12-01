@@ -238,8 +238,8 @@ export default function SettingsPage() {
                   </SelectTrigger>
                   <SelectContent>
                     {providers.map((provider) => (
-                      <SelectItem key={provider.id} value={provider.id}>
-                        {provider.name}
+                      <SelectItem key={provider.id} value={provider.id} disabled={!provider.available}>
+                        {provider.name}{!provider.available ? ' (coming soon)' : ''}
                       </SelectItem>
                     ))}
                   </SelectContent>

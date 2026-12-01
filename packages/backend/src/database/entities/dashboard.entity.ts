@@ -18,6 +18,14 @@ export interface DashboardWidgetConfig {
   savedQueryId?: string;
   parameterBindings?: Record<string, string>;
   config?: Record<string, unknown>;
+  dataSource?: {
+    connectionId: string;
+    sql: string;
+    xColumn?: string;
+    yColumn?: string;
+    groupBy?: string;
+    refreshInterval?: number;
+  };
   [key: string]: unknown;
 }
 
@@ -75,6 +83,9 @@ export class Dashboard {
 
   @Column('jsonb', { default: () => "'[]'::jsonb" })
   filters: DashboardFilterDef[];
+
+  @Column({ type: 'int', nullable: true, name: 'refresh_interval_seconds' })
+  refreshIntervalSeconds?: number;
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;

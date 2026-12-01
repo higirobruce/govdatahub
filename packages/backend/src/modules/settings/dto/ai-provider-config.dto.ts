@@ -27,4 +27,6 @@ export interface AiProviderInfo {
   }[];
   requiresApiKey: boolean;
   requiresEndpoint: boolean;
+  /** false when the provider is recognised but not yet implemented in ai.service.ts */
+  available: boolean;
 }

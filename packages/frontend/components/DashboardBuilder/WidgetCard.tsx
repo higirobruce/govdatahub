@@ -1,12 +1,13 @@
 'use client';
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { ChartWidget, CrossFilter } from './types';
 import { LineChart, BarChart, PieChart, ScatterChart, AreaChart, RadarChart, HeatmapChart, GaugeChart, FunnelChart, KpiCard, TableChart } from '@/components/charts';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { GripVertical, Settings, Trash2 } from 'lucide-react';
+import { GripVertical, Settings, Trash2, Download } from 'lucide-react';
 import { api } from '@/lib/api';
 import { sqlToChartData, sqlToPieData } from '@/lib/chart-utils';
+import { exportElementAsPng } from '@/lib/export-utils';
 
 interface WidgetCardProps {
   widget: ChartWidget;
@@ -20,6 +21,7 @@ interface WidgetCardProps {
 
 export function WidgetCard({ widget, onSelect, onDelete, isPreviewMode, globalFilters, crossFilter, onCrossFilter }: WidgetCardProps) {
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const cardRef = useRef<HTMLDivElement>(null);
   const [liveData, setLiveData] = useState<any>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -152,8 +154,8 @@ export function WidgetCard({ widget, onSelect, onDelete, isPreviewMode, globalFi
           if (!chartData?.xAxis || !chartData?.series) {
             throw new Error('Invalid data structure for line chart');
           }
-          return <LineChart data={chartData} title="" height={height} {...widget.config} onDataPointClick={onCrossFilter ? (params) => {
-            onCrossFilter({ column: widget.dataSource?.xColumn || 'value', value: String(params.name) });
+          return <LineChart data={chartData} title="" height={height} {...widget.config} onValueClick={onCrossFilter ? (name) => {
+            onCrossFilter({ column: widget.dataSource?.xColumn || 'value', value: name });
           } : undefined} />;
         }
 
@@ -162,8 +164,8 @@ export function WidgetCard({ widget, onSelect, onDelete, isPreviewMode, globalFi
           if (!chartData?.xAxis || !chartData?.series) {
             throw new Error('Invalid data structure for bar chart');
           }
-          return <BarChart data={chartData} title="" height={height} {...widget.config} onDataPointClick={onCrossFilter ? (params) => {
-            onCrossFilter({ column: widget.dataSource?.xColumn || 'value', value: String(params.name) });
+          return <BarChart data={chartData} title="" height={height} {...widget.config} onValueClick={onCrossFilter ? (name) => {
+            onCrossFilter({ column: widget.dataSource?.xColumn || 'value', value: name });
           } : undefined} />;
         }
 
@@ -172,8 +174,8 @@ export function WidgetCard({ widget, onSelect, onDelete, isPreviewMode, globalFi
           if (!Array.isArray(chartData)) {
             throw new Error('Invalid data structure for pie chart');
           }
-          return <PieChart data={chartData} title="" height={height} {...widget.config} onDataPointClick={onCrossFilter ? (params) => {
-            onCrossFilter({ column: widget.dataSource?.xColumn || 'value', value: String(params.name) });
+          return <PieChart data={chartData} title="" height={height} {...widget.config} onValueClick={onCrossFilter ? (name) => {
+            onCrossFilter({ column: widget.dataSource?.xColumn || 'value', value: name });
           } : undefined} />;
         }
 
@@ -190,8 +192,8 @@ export function WidgetCard({ widget, onSelect, onDelete, isPreviewMode, globalFi
           if (!chartData?.xAxis || !chartData?.series) {
             throw new Error('Invalid data structure for area chart');
           }
-          return <AreaChart data={chartData} title="" height={height} {...widget.config} onDataPointClick={onCrossFilter ? (params) => {
-            onCrossFilter({ column: widget.dataSource?.xColumn || 'value', value: String(params.name) });
+          return <AreaChart data={chartData} title="" height={height} {...widget.config} onValueClick={onCrossFilter ? (name) => {
+            onCrossFilter({ column: widget.dataSource?.xColumn || 'value', value: name });
           } : undefined} />;
         }
 
@@ -249,7 +251,7 @@ export function WidgetCard({ widget, onSelect, onDelete, isPreviewMode, globalFi
   };
 
   return (
-    <div className="h-full w-full bg-white rounded-lg border-2 border-[#e8e8e8] shadow-sm hover:shadow-md transition-shadow overflow-hidden flex flex-col">
+    <div ref={cardRef} className="h-full w-full bg-white rounded-lg border-2 border-[#e8e8e8] shadow-sm hover:shadow-md transition-shadow overflow-hidden flex flex-col">
       {/* Widget Header */}
       <div className="flex items-center justify-between px-4 py-3 bg-[#f5f5f5] border-b border-[#e8e8e8]">
         <div className="flex items-center gap-2 flex-1">
@@ -268,32 +270,38 @@ export function WidgetCard({ widget, onSelect, onDelete, isPreviewMode, globalFi
           )}
         </div>
 
-        {!isPreviewMode && (
-          <div className="flex items-center gap-1">
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                e.preventDefault();
-                onSelect();
-              }}
-              className="p-1.5 hover:bg-[#e8e8e8] rounded transition-colors"
-              title="Configure chart"
-            >
-              <Settings className="w-4 h-4 text-[#555555]" />
-            </button>
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                e.preventDefault();
-                setShowDeleteConfirm(true);
-              }}
-              className="p-1.5 hover:bg-[#fee2e2] rounded transition-colors"
-              title="Delete chart"
-            >
-              <Trash2 className="w-4 h-4 text-[#ef4444]" />
-            </button>
-          </div>
-        )}
+        <div className="flex items-center gap-1">
+          {!isPreviewMode && (
+            <>
+              <button
+                onClick={(e) => { e.stopPropagation(); onSelect(); }}
+                className="p-1.5 hover:bg-[#e8e8e8] rounded transition-colors"
+                title="Configure chart"
+              >
+                <Settings className="w-4 h-4 text-[#555555]" />
+              </button>
+              <button
+                onClick={(e) => { e.stopPropagation(); setShowDeleteConfirm(true); }}
+                className="p-1.5 hover:bg-[#fee2e2] rounded transition-colors"
+                title="Delete chart"
+              >
+                <Trash2 className="w-4 h-4 text-[#ef4444]" />
+              </button>
+            </>
+          )}
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              if (cardRef.current) {
+                exportElementAsPng(cardRef.current, `${widget.title || 'chart'}.png`);
+              }
+            }}
+            className="p-1.5 hover:bg-[#e8e8e8] rounded transition-colors"
+            title="Download as PNG"
+          >
+            <Download className="w-4 h-4 text-[#555555]" />
+          </button>
+        </div>
       </div>
 
       {/* Widget Content */}
