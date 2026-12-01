@@ -84,9 +84,9 @@ export class OrganizationSettings {
   // jwtToken inside this JSONB is stored encrypted via EncryptionService
   @Column({ name: 'catalog_config', type: 'jsonb', nullable: true })
   catalogConfig?: {
-    provider: 'openmetadata';
+    provider: 'openmetadata' | 'datahub';
     host: string;
-    jwtToken: string; // encrypted
+    jwtToken: string; // encrypted; PAT for DataHub, bot JWT for OpenMetadata
     enabled: boolean;
     lastSyncAt?: string;
     lastSyncResult?: { created: number; updated: number; errors: string[] };

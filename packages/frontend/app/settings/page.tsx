@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Slider } from '@/components/ui/slider';
 import { useToast } from '@/components/ui/toast';
 import { Settings, Save, RefreshCw, Bot, Database, Shield, Clock, Library, Wifi } from 'lucide-react';
-import { OrganizationSettings, AiProviderInfo, AiProvider, UpdateSettingsDto, CatalogSyncResult } from '@/types/settings';
+import { OrganizationSettings, AiProviderInfo, AiProvider, UpdateSettingsDto, CatalogSyncResult, CatalogProvider } from '@/types/settings';
 import { PageHeader } from '@/components/ui/page-header';
 
 export default function SettingsPage() {
@@ -23,7 +23,12 @@ export default function SettingsPage() {
   const [formData, setFormData] = useState<UpdateSettingsDto>({});
 
   // Catalog integration state
-  const [catalogForm, setCatalogForm] = useState({ enabled: false, host: '', jwtToken: '' });
+  const [catalogForm, setCatalogForm] = useState<{ enabled: boolean; host: string; jwtToken: string; provider: CatalogProvider }>({
+    enabled: false,
+    host: '',
+    jwtToken: '',
+    provider: 'openmetadata',
+  });
   const [isSavingCatalog, setIsSavingCatalog] = useState(false);
   const [isTestingCatalog, setIsTestingCatalog] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
@@ -66,6 +71,7 @@ export default function SettingsPage() {
         enabled: settings.catalogConfig?.enabled ?? false,
         host: settings.catalogConfig?.host ?? '',
         jwtToken: '', // never pre-fill the masked token
+        provider: settings.catalogConfig?.provider ?? 'openmetadata',
       });
     }
   }, [settings]);
@@ -118,7 +124,7 @@ export default function SettingsPage() {
     try {
       await api.settings.update({
         catalogConfig: {
-          provider: 'openmetadata',
+          provider: catalogForm.provider,
           host: catalogForm.host,
           ...(catalogForm.jwtToken ? { jwtToken: catalogForm.jwtToken } : {}),
           enabled: catalogForm.enabled,
@@ -563,45 +569,71 @@ export default function SettingsPage() {
               <div>
                 <Label>Catalog Provider</Label>
                 <div className="mt-2 grid grid-cols-2 gap-2">
-                  <div className="flex items-center gap-2 p-3 rounded-lg border-2 border-indigo-500 bg-indigo-50">
-                    <span className="font-medium text-sm text-indigo-700">OpenMetadata</span>
-                  </div>
-                  <div className="flex items-center gap-2 p-3 rounded-lg border-2 border-gray-200 bg-gray-50 opacity-50">
-                    <span className="font-medium text-sm text-gray-500">
-                      DataHub <span className="text-xs font-normal">(coming soon)</span>
-                    </span>
-                  </div>
+                  {([
+                    { id: 'openmetadata' as CatalogProvider, label: 'OpenMetadata' },
+                    { id: 'datahub' as CatalogProvider, label: 'DataHub' },
+                  ] as const).map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => setCatalogForm({ ...catalogForm, provider: p.id, host: '', jwtToken: '' })}
+                      className={`flex items-center gap-2 p-3 rounded-lg border-2 text-left transition-colors ${
+                        catalogForm.provider === p.id
+                          ? 'border-indigo-500 bg-indigo-50'
+                          : 'border-gray-200 bg-gray-50 hover:border-indigo-200'
+                      }`}
+                    >
+                      <span className={`font-medium text-sm ${catalogForm.provider === p.id ? 'text-indigo-700' : 'text-gray-600'}`}>
+                        {p.label}
+                      </span>
+                    </button>
+                  ))}
                 </div>
               </div>
 
               {/* Host URL */}
               <div>
-                <Label htmlFor="catalogHost">OpenMetadata Host</Label>
+                <Label htmlFor="catalogHost">
+                  {catalogForm.provider === 'datahub' ? 'DataHub GMS Host' : 'OpenMetadata Host'}
+                </Label>
                 <Input
                   id="catalogHost"
                   type="url"
-                  placeholder="https://your-openmetadata.example.com"
+                  placeholder={
+                    catalogForm.provider === 'datahub'
+                      ? 'http://your-datahub-gms:8080'
+                      : 'https://your-openmetadata.example.com'
+                  }
                   value={catalogForm.host}
                   onChange={(e) => setCatalogForm({ ...catalogForm, host: e.target.value })}
                   className="mt-1"
                 />
+                {catalogForm.provider === 'datahub' && (
+                  <p className="text-sm text-gray-500 mt-1">
+                    The GMS (Graph Metadata Service) endpoint, not the DataHub UI URL.
+                  </p>
+                )}
               </div>
 
-              {/* JWT Token */}
+              {/* Token */}
               <div>
-                <Label htmlFor="catalogToken">Bot JWT Token</Label>
+                <Label htmlFor="catalogToken">
+                  {catalogForm.provider === 'datahub' ? 'Personal Access Token' : 'Bot JWT Token'}
+                </Label>
                 <Input
                   id="catalogToken"
                   type="password"
-                  placeholder={settings.catalogConfig?.jwtToken ? '••••••••' : 'Enter bot JWT token'}
+                  placeholder={settings.catalogConfig?.jwtToken ? '••••••••' : catalogForm.provider === 'datahub' ? 'Enter personal access token' : 'Enter bot JWT token'}
                   value={catalogForm.jwtToken}
                   onChange={(e) => setCatalogForm({ ...catalogForm, jwtToken: e.target.value })}
                   className="mt-1"
                 />
                 <p className="text-sm text-gray-500 mt-1">
-                  {settings.catalogConfig?.jwtToken
+                  {settings.catalogConfig?.jwtToken && settings.catalogConfig?.provider === catalogForm.provider
                     ? 'Token is set — leave blank to keep existing'
-                    : 'JWT token from OpenMetadata Settings → Bots'}
+                    : catalogForm.provider === 'datahub'
+                      ? 'Create a token in DataHub Settings → Access Tokens'
+                      : 'JWT token from OpenMetadata Settings → Bots'}
                 </p>
               </div>
 

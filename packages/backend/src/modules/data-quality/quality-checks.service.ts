@@ -1,6 +1,6 @@
 import { Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { MoreThan, Repository } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
 import {
   IsString,
@@ -10,8 +10,20 @@ import {
   IsIn,
   MaxLength,
 } from 'class-validator';
-import { QualityCheck, QualityCheckRun } from '../../database/entities';
+import {
+  QualityCheck,
+  QualityCheckRun,
+  ColumnProfile,
+  MatchProject,
+  MatchRun,
+  MatchEntity,
+} from '../../database/entities';
 import { ConnectionsService } from '../connections/connections.service';
+import { ProfilingService } from './profiling.service';
+import { AiService } from '../ai/ai.service';
+import { AiAuditService } from '../ai/ai-audit.service';
+import { SettingsService } from '../settings/settings.service';
+import { SuggestChecksDto } from './dto/suggest-checks.dto';
 
 export class CreateQualityCheckDto {
   @IsString() @IsNotEmpty() connectionId: string;
@@ -21,7 +33,7 @@ export class CreateQualityCheckDto {
   @IsString() @IsNotEmpty() @MaxLength(256) name: string;
   @IsOptional() @IsString() @MaxLength(2000) description?: string;
   @IsString()
-  @IsIn(['not_null', 'unique', 'min_rows', 'max_rows', 'freshness', 'custom_sql'])
+  @IsIn(['not_null', 'unique', 'min_rows', 'max_rows', 'freshness', 'custom_sql', 'no_duplicates'])
   checkType: string;
   @IsObject() config: Record<string, any>;
 }
@@ -31,6 +43,22 @@ export class UpdateQualityCheckDto {
   @IsOptional() @IsString() @MaxLength(2000) description?: string;
   @IsOptional() @IsObject() config?: Record<string, any>;
   @IsOptional() @IsIn(['active', 'inactive']) status?: 'active' | 'inactive';
+}
+
+/** The only checkTypes an AI suggestion is ever allowed to produce — never custom_sql. */
+const ALLOWED_SUGGESTION_CHECK_TYPES = new Set([
+  'not_null',
+  'unique',
+  'min_rows',
+  'max_rows',
+  'freshness',
+]);
+
+export interface SuggestedCheck {
+  checkType: string;
+  columnName?: string;
+  config: Record<string, any>;
+  rationale: string;
 }
 
 function quoteId(dbType: string, name: string): string {
@@ -49,6 +77,19 @@ export class QualityChecksService {
     @InjectRepository(QualityCheckRun)
     private runsRepo: Repository<QualityCheckRun>,
     private connectionsService: ConnectionsService,
+    private profilingService: ProfilingService,
+    private aiService: AiService,
+    private aiAudit: AiAuditService,
+    private settingsService: SettingsService,
+    // Read-only. Deliberately NOT MatchRunService: a quality check must be
+    // able to read a match project's latest completed run, but must never
+    // be able to start one (that can be a two-hour job).
+    @InjectRepository(MatchProject)
+    private matchProjectRepo: Repository<MatchProject>,
+    @InjectRepository(MatchRun)
+    private matchRunRepo: Repository<MatchRun>,
+    @InjectRepository(MatchEntity)
+    private matchEntityRepo: Repository<MatchEntity>,
   ) {}
 
   async create(dto: CreateQualityCheckDto, organizationId: string): Promise<QualityCheck> {
@@ -115,6 +156,13 @@ export class QualityChecksService {
       throw new BadRequestException('Cannot run an inactive quality check.');
     }
 
+    // no_duplicates never touches a source connection: it reads the match
+    // project's latest completed run from the metadata DB directly, so it
+    // skips the connection/driver machinery below entirely.
+    if (check.checkType === 'no_duplicates') {
+      return this.runNoDuplicatesCheck(check, organizationId);
+    }
+
     const { connection } = await this.connectionsService.getConnectionConfig(
       check.connectionId,
       organizationId,
@@ -165,6 +213,89 @@ export class QualityChecksService {
     return saved;
   }
 
+  /**
+   * Executes a `no_duplicates` check. Unlike every other check type, this
+   * never opens a connection driver: it counts `match_entities` rows with
+   * `size > 1` for the configured match project's latest completed run,
+   * read directly from the metadata DB via MatchProject/MatchRun/MatchEntity.
+   *
+   * The three unusable states below (project in another org, project never
+   * completed a run, malformed config) are all reported as `error`, not
+   * `fail` — the check could not be evaluated, which is a different claim
+   * from "the data has too many duplicate clusters."
+   */
+  private async runNoDuplicatesCheck(
+    check: QualityCheck,
+    organizationId: string,
+  ): Promise<QualityCheckRun> {
+    const run = this.runsRepo.create({
+      id: uuidv4(),
+      checkId: check.id,
+      organizationId,
+      status: 'error',
+      ranAt: new Date(),
+    });
+
+    const start = Date.now();
+    try {
+      const actualValue = await this.countDuplicateClusters(check.config, organizationId);
+      run.actualValue = actualValue;
+      run.expectedDesc = `≤ ${check.config?.maxDuplicateClusters ?? 0} duplicate cluster(s)`;
+      run.status = this.evaluate(check, actualValue) ? 'pass' : 'fail';
+    } catch (err: any) {
+      this.logger.warn(`Quality check ${check.id} (no_duplicates) failed: ${err.message}`);
+      run.status = 'error';
+      run.errorMessage = err.message;
+    } finally {
+      run.durationMs = Date.now() - start;
+    }
+
+    const saved = await this.runsRepo.save(run);
+
+    check.lastRunAt = saved.ranAt;
+    check.lastRunStatus = saved.status;
+    check.lastRunValue = saved.actualValue ?? null;
+    await this.checksRepo.save(check);
+
+    return saved;
+  }
+
+  private async countDuplicateClusters(
+    config: Record<string, any>,
+    organizationId: string,
+  ): Promise<number> {
+    const matchProjectId = config?.matchProjectId;
+    const maxDuplicateClusters = config?.maxDuplicateClusters;
+    if (
+      typeof matchProjectId !== 'string' ||
+      matchProjectId.length === 0 ||
+      typeof maxDuplicateClusters !== 'number'
+    ) {
+      throw new Error(
+        'no_duplicates check requires config.matchProjectId (string) and config.maxDuplicateClusters (number)',
+      );
+    }
+
+    const project = await this.matchProjectRepo.findOne({
+      where: { id: matchProjectId, organizationId },
+    });
+    if (!project) {
+      throw new Error(`Match project ${matchProjectId} was not found in this organization`);
+    }
+
+    const latestRun = await this.matchRunRepo.findOne({
+      where: { projectId: project.id, organizationId, status: 'completed' },
+      order: { startedAt: 'DESC' },
+    });
+    if (!latestRun) {
+      throw new Error(`Match project ${matchProjectId} has never completed a run`);
+    }
+
+    return this.matchEntityRepo.count({
+      where: { projectId: project.id, runId: latestRun.id, organizationId, size: MoreThan(1) },
+    });
+  }
+
   async runAllForTable(
     connectionId: string,
     schemaName: string,
@@ -174,6 +305,112 @@ export class QualityChecksService {
     const checks = await this.findAll(organizationId, { connectionId, schemaName, tableName });
     const active = checks.filter((c) => c.status === 'active');
     return Promise.all(active.map((c) => this.runCheck(c.id, organizationId)));
+  }
+
+  // ─── AI-suggested quality checks ────────────────────────────────────────────
+
+  /**
+   * Suggest quality checks for a table based on its latest column profile.
+   * Requires a profile to already exist (via ProfilingService.profileTable).
+   * The AI response is filtered to the 5 allowed checkTypes (never custom_sql)
+   * and to column names that actually exist on the profiled table.
+   */
+  async suggestChecks(
+    organizationId: string,
+    dto: SuggestChecksDto,
+    userId?: string,
+  ): Promise<SuggestedCheck[]> {
+    const profile = await this.profilingService.getLatestProfile(
+      dto.connectionId,
+      organizationId,
+      dto.schemaName,
+      dto.tableName,
+    );
+
+    if (!profile) {
+      throw new BadRequestException('Profile the table first');
+    }
+
+    const settings = await this.settingsService.getOrganizationSettings(organizationId);
+    const provider = this.aiService.getProvider(settings.aiProvider);
+
+    const knownColumnNames = new Set(profile.columnProfiles.map((c) => c.name));
+    const columnSummary = this.formatColumnProfiles(profile.columnProfiles);
+
+    const prompt = `You are a data quality expert. Given the following column statistics for table ${dto.schemaName}.${dto.tableName} (${profile.rowCount ?? 'unknown'} rows), suggest data quality checks.
+
+COLUMN STATISTICS:
+${columnSummary}
+
+Only suggest checks of these types: not_null, unique, min_rows, max_rows, freshness. NEVER suggest custom_sql.
+Respond as JSON: {"suggestions": [{"checkType": "...", "columnName": "...", "config": {...}, "rationale": "..."}]}`;
+
+    const promptChars = columnSummary.length;
+    const startTime = Date.now();
+    let result: any;
+    try {
+      result = await provider.generateJson(prompt, settings);
+    } catch (error: any) {
+      const latencyMs = Date.now() - startTime;
+      await this.aiAudit.log({
+        organizationId,
+        userId,
+        feature: 'quality_suggest',
+        model: settings.aiModel,
+        promptChars,
+        responseChars: 0,
+        latencyMs,
+        success: false,
+        errorMessage: error.message || 'AI provider error',
+        executed: false,
+      });
+      this.logger.error('AI provider error:', error);
+      throw new BadRequestException(
+        `Failed to suggest quality checks: ${error.message || 'AI provider error'}`,
+      );
+    }
+    const latencyMs = Date.now() - startTime;
+
+    const rawSuggestions: any[] = Array.isArray(result?.suggestions) ? result.suggestions : [];
+
+    const suggestions: SuggestedCheck[] = rawSuggestions
+      .filter((s) => s && ALLOWED_SUGGESTION_CHECK_TYPES.has(s.checkType))
+      .filter((s) => s.columnName == null || knownColumnNames.has(s.columnName))
+      .map((s) => ({
+        checkType: s.checkType,
+        columnName: s.columnName ?? undefined,
+        config: s.config && typeof s.config === 'object' ? s.config : {},
+        rationale: typeof s.rationale === 'string' ? s.rationale : '',
+      }));
+
+    const responseChars = JSON.stringify(suggestions).length;
+
+    await this.aiAudit.log({
+      organizationId,
+      userId,
+      feature: 'quality_suggest',
+      model: settings.aiModel,
+      promptChars,
+      responseChars,
+      latencyMs,
+      success: true,
+      executed: false,
+    });
+
+    return suggestions;
+  }
+
+  private formatColumnProfiles(columns: ColumnProfile[]): string {
+    return columns
+      .map((c) => {
+        const parts = [`- ${c.name} (${c.dataType}): ${c.nullPercent}% null, ${c.distinctPercent}% distinct`];
+        if (c.min !== undefined) parts.push(`min=${c.min}`);
+        if (c.max !== undefined) parts.push(`max=${c.max}`);
+        if (c.avg !== undefined) parts.push(`avg=${c.avg}`);
+        if (c.stddev !== undefined) parts.push(`stddev=${c.stddev}`);
+        return parts.join(', ');
+      })
+      .join('\n');
   }
 
   // ─── SQL generation ────────────────────────────────────────────────────────
@@ -252,6 +489,8 @@ export class QualityChecksService {
         return actualValue <= (cfg.maxRows ?? Infinity);
       case 'freshness':
         return actualValue <= (cfg.maxAgeHours ?? 24);
+      case 'no_duplicates':
+        return actualValue <= (cfg.maxDuplicateClusters ?? 0);
       case 'custom_sql': {
         const threshold = Number(cfg.threshold ?? 0);
         switch (cfg.operator) {

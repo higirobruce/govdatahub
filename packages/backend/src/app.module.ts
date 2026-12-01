@@ -37,6 +37,12 @@ import {
   SavedDashboard,
   AlertRule,
   AlertEvent,
+  AiInteraction,
+  MatchProject,
+  MatchRun,
+  MatchEntity,
+  MatchDecision,
+  MatchGoldPair,
 } from './database/entities';
 import { OrganizationSettings } from './database/entities/organization-settings.entity';
 import { EncryptionModule } from './modules/encryption/encryption.module';
@@ -60,6 +66,8 @@ import { DataProductsModule } from './modules/data-products/data-products.module
 import { UsersModule } from './modules/users/users.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { AlertsModule } from './modules/alerts/alerts.module';
+import { CatalogSearchModule } from './modules/catalog-search/catalog-search.module';
+import { MatchingModule } from './modules/matching/matching.module';
 
 @Module({
   imports: [
@@ -108,6 +116,12 @@ import { AlertsModule } from './modules/alerts/alerts.module';
           SavedDashboard,
           AlertRule,
           AlertEvent,
+          AiInteraction,
+          MatchProject,
+          MatchRun,
+          MatchEntity,
+          MatchDecision,
+          MatchGoldPair,
         ],
         synchronize: false, // Use migrations
         logging: configService.get('NODE_ENV') === 'development',
@@ -155,6 +169,8 @@ import { AlertsModule } from './modules/alerts/alerts.module';
     UsersModule,
     AdminModule,
     AlertsModule,
+    CatalogSearchModule,
+    MatchingModule,
   ],
   controllers: [AppController],
   providers: [

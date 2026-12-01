@@ -21,19 +21,27 @@ export class AddCatalogEmbeddings1711000000008 implements MigrationInterface {
       `CREATE INDEX "idx_catalog_embeddings_org" ON "catalog_embeddings" ("organization_id")`,
     );
 
-    // Prefer ivfflat; fall back to hnsw if this Postgres build lacks it.
+    // Prefer ivfflat (per the design brief). Fall back to hnsw if ivfflat creation
+    // fails on this Postgres build. If both fail, fail the migration loudly rather
+    // than silently leaving the table without a vector index.
     try {
       await queryRunner.query(
         `CREATE INDEX "idx_catalog_embeddings_vec" ON "catalog_embeddings" USING ivfflat ("embedding" vector_cosine_ops) WITH (lists = 100)`,
       );
-    } catch {
-      await queryRunner.query(
-        `CREATE INDEX "idx_catalog_embeddings_vec" ON "catalog_embeddings" USING hnsw ("embedding" vector_cosine_ops)`,
-      );
+    } catch (ivfflatError) {
+      try {
+        await queryRunner.query(
+          `CREATE INDEX "idx_catalog_embeddings_vec" ON "catalog_embeddings" USING hnsw ("embedding" vector_cosine_ops)`,
+        );
+      } catch (hnswError) {
+        throw new Error(
+          `Failed to create a vector index (ivfflat and hnsw both failed): ${(hnswError as Error).message}`,
+        );
+      }
     }
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
-    await queryRunner.query(`DROP TABLE IF EXISTS "catalog_embeddings" CASCADE`);
+    await queryRunner.query(`DROP TABLE IF EXISTS "catalog_embeddings"`);
   }
 }
