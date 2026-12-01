@@ -437,6 +437,7 @@ export default function DashboardsPage() {
         <ShareDashboardModal
           dashboard={dashboardToShare}
           dashboardId={currentDashboardId ?? undefined}
+          dashboardFilters={dashboardFilters}
           onClose={() => {
             setShowShareModal(false);
             setDashboardToShare(null);

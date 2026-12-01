@@ -62,10 +62,13 @@ function PublicDashboardView({
 }: {
   dashboard: any; isEmbed: boolean; hideBorder: boolean; hideTitle: boolean;
 }) {
-  const { values, setValue, reset } = useDashboardFilters(dashboard.filters ?? []);
+  const { values: filterValues, setValue, reset } = useDashboardFilters(dashboard.filters ?? []);
+  const lockedFilters: Record<string, string> = dashboard.lockedFilters ?? {};
+  const values = { ...filterValues, ...lockedFilters };
 
   const handleCrossFilter = (filterName: string, value: string) => {
-    setValue(filterName, (values[filterName] as string) === value ? undefined : value);
+    if (lockedFilters[filterName] !== undefined) return;
+    setValue(filterName, (filterValues[filterName] as string) === value ? undefined : value);
   };
 
   const layout = useMemo(
@@ -102,7 +105,7 @@ function PublicDashboardView({
         <DashboardFilterBar
           filters={dashboard.filters ?? []}
           values={values}
-          onChange={setValue}
+          onChange={(name, value) => { if (!lockedFilters[name]) setValue(name, value); }}
           onReset={reset}
         />
 

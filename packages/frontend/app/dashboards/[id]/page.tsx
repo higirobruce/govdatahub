@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, useEffect } from 'react';
+import { useMemo, useState, useEffect, useRef } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import useSWR from 'swr';
@@ -13,7 +13,8 @@ import {
   resolveBindings,
 } from '@/components/DashboardBuilder/useDashboardFilters';
 import { SavedQueryWidget } from '@/components/DashboardBuilder/SavedQueryWidget';
-import { RefreshCw } from 'lucide-react';
+import { RefreshCw, FileDown } from 'lucide-react';
+import { exportDashboardAsPdf } from '@/lib/export-utils';
 
 const ResponsiveGrid = WidthProvider(ResponsiveGridLayout);
 const BREAKPOINTS = { lg: 1200, md: 996, sm: 768, xs: 480, xxs: 0 };
@@ -51,6 +52,7 @@ function DashboardView({
 }: {
   dashboard: NonNullable<ReturnType<typeof useSWR>['data']> | any;
 }) {
+  const gridRef = useRef<HTMLDivElement>(null);
   const { values, setValue, reset } = useDashboardFilters(dashboard.filters);
   const [refreshTick, setRefreshTick] = useState(0);
   const [lastRefreshedAt, setLastRefreshedAt] = useState<Date | null>(null);
@@ -115,6 +117,14 @@ function DashboardView({
         </div>
         <div className="flex items-center gap-3 text-xs font-mono text-muted-foreground">
           <span>{dashboard.widgets?.length ?? 0} widgets · {dashboard.filters?.length ?? 0} filters</span>
+          <button
+            onClick={() => gridRef.current && exportDashboardAsPdf(gridRef.current, `${dashboard.name}.pdf`)}
+            className="flex items-center gap-1 px-2 py-1 rounded border border-[#e8e8e8] hover:bg-[#f5f5f5] transition-colors text-[#555555]"
+            title="Export as PDF"
+          >
+            <FileDown className="w-3 h-3" />
+            PDF
+          </button>
           {dashboard.refreshIntervalSeconds > 0 && (
             <span className="flex items-center gap-1 text-blue-500">
               <RefreshCw className="w-3 h-3 animate-spin" style={{ animationDuration: `${dashboard.refreshIntervalSeconds}s` }} />
@@ -139,6 +149,7 @@ function DashboardView({
           No widgets on this dashboard yet
         </div>
       ) : (
+        <div ref={gridRef}>
         <ResponsiveGrid
           className="layout"
           layouts={layouts}
@@ -171,6 +182,7 @@ function DashboardView({
             );
           })}
         </ResponsiveGrid>
+        </div>
       )}
     </div>
   );

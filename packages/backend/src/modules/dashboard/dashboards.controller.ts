@@ -15,7 +15,6 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
-import { JwtService } from '@nestjs/jwt';
 import { DashboardsService } from './dashboards.service';
 import {
   CreateDashboardDto,
@@ -24,6 +23,14 @@ import {
 import { Dashboard, User } from '../../database/entities';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { DashboardShareTokenService } from './dashboard-share-token.service';
+
+export class CreateShareTokenDto {
+  label?: string;
+  lockedFilters?: Record<string, string>;
+  exposedFilters?: string[];
+  expiresInDays?: number;
+}
 
 @ApiTags('dashboards')
 @Controller('dashboards')
@@ -32,7 +39,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 export class DashboardsController {
   constructor(
     private readonly dashboardsService: DashboardsService,
-    private readonly jwtService: JwtService,
+    private readonly shareTokenService: DashboardShareTokenService,
   ) {}
 
   @Get()
@@ -86,21 +93,43 @@ export class DashboardsController {
   }
 
   @Post(':id/share')
-  @ApiOperation({ summary: 'Generate a share token for a dashboard' })
+  @ApiOperation({ summary: 'Create a revocable share token for a dashboard' })
   async share(
     @Param('id') id: string,
+    @Body() body: CreateShareTokenDto,
     @CurrentUser() user: User,
-  ): Promise<{ token: string; expiresAt: Date; shareUrl: string; embedCode: string }> {
-    const dashboard = await this.dashboardsService.getById(id, user.organizationId);
-    const expiresInSeconds = 30 * 24 * 60 * 60;
-    const token = this.jwtService.sign(
-      { type: 'dashboard_view_share', dashboardId: dashboard.id, organizationId: user.organizationId },
-      { expiresIn: expiresInSeconds },
-    );
-    const expiresAt = new Date(Date.now() + expiresInSeconds * 1000);
-    const baseUrl = process.env.FRONTEND_URL ?? process.env.NEXT_PUBLIC_FRONTEND_URL ?? 'http://localhost:3000';
+  ) {
+    await this.dashboardsService.getById(id, user.organizationId);
+    const { token, record } = await this.shareTokenService.create({
+      dashboardId: id,
+      organizationId: user.organizationId,
+      label: body.label,
+      lockedFilters: body.lockedFilters,
+      exposedFilters: body.exposedFilters,
+      expiresInDays: body.expiresInDays,
+    });
+    const baseUrl = process.env.FRONTEND_URL ?? 'http://localhost:3000';
     const shareUrl = `${baseUrl}/dashboards/view/${token}`;
-    const embedCode = `<iframe src="${shareUrl}?embed=1" width="100%" height="600" frameborder="0"></iframe>`;
-    return { token, expiresAt, shareUrl, embedCode };
+    const embedCode = `<iframe src="${shareUrl}?embed=1" width="100%" height="600" frameborder="0" allowfullscreen></iframe>`;
+    return { token, tokenId: record.id, expiresAt: record.expiresAt, shareUrl, embedCode };
+  }
+
+  @Get(':id/share-tokens')
+  @ApiOperation({ summary: 'List share tokens for a dashboard' })
+  listShareTokens(
+    @Param('id') id: string,
+    @CurrentUser() user: User,
+  ) {
+    return this.shareTokenService.listForDashboard(id, user.organizationId);
+  }
+
+  @Delete(':id/share-tokens/:tokenId')
+  @HttpCode(204)
+  @ApiOperation({ summary: 'Revoke a share token' })
+  revokeShareToken(
+    @Param('tokenId') tokenId: string,
+    @CurrentUser() user: User,
+  ): Promise<void> {
+    return this.shareTokenService.revoke(tokenId, user.organizationId);
   }
 }

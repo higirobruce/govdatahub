@@ -354,3 +354,29 @@ function downloadFile(content: string, filename: string, mimeType: string) {
   document.body.removeChild(link);
   URL.revokeObjectURL(url);
 }
+
+export async function exportElementAsPng(element: HTMLElement, filename: string): Promise<void> {
+  const { default: html2canvas } = await import('html2canvas');
+  const canvas = await html2canvas(element, { scale: 2, useCORS: true, logging: false });
+  const dataUrl = canvas.toDataURL('image/png');
+  const link = document.createElement('a');
+  link.href = dataUrl;
+  link.download = filename.endsWith('.png') ? filename : `${filename}.png`;
+  link.click();
+}
+
+export async function exportDashboardAsPdf(element: HTMLElement, filename: string): Promise<void> {
+  const { default: html2canvas } = await import('html2canvas');
+  const { jsPDF } = await import('jspdf');
+
+  const canvas = await html2canvas(element, { scale: 2, useCORS: true, logging: false });
+  const imgData = canvas.toDataURL('image/png');
+
+  const pxToMm = (px: number) => (px * 25.4) / 96;
+  const pageW = pxToMm(canvas.width / 2);
+  const pageH = pxToMm(canvas.height / 2);
+
+  const pdf = new jsPDF({ orientation: pageW > pageH ? 'landscape' : 'portrait', unit: 'mm', format: [pageW, pageH] });
+  pdf.addImage(imgData, 'PNG', 0, 0, pageW, pageH);
+  pdf.save(filename.endsWith('.pdf') ? filename : `${filename}.pdf`);
+}
