@@ -5,7 +5,7 @@ import { Connection, ConnectionType } from '@/types';
 import { Button } from '@/components/ui/button';
 import { DbIcon, DB_BG, DB_BORDER, DB_LABELS, HIDDEN_TYPES } from '@/components/ui/db-icons';
 import { getCapabilityChips } from '@/lib/connection-capabilities';
-import { Database, Trash2, Zap, Lock } from 'lucide-react';
+import { Database, Trash2, Zap, Lock, Pencil } from 'lucide-react';
 
 function connectionSubtitle(connection: Connection): string {
   const type = connection.type;
@@ -28,9 +28,10 @@ interface ConnectionListProps {
   connections: Connection[];
   onDelete: (id: string) => Promise<void>;
   onTest: (id: string) => Promise<void>;
+  onEdit: (connection: Connection) => void;
 }
 
-export default function ConnectionList({ connections, onDelete, onTest }: ConnectionListProps) {
+export default function ConnectionList({ connections, onDelete, onTest, onEdit }: ConnectionListProps) {
   const [testingId, setTestingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
@@ -92,6 +93,14 @@ export default function ConnectionList({ connections, onDelete, onTest }: Connec
                   className="p-1.5 rounded-lg text-[#555555] hover:text-[#1a1a1a] hover:bg-white/70 transition-colors disabled:opacity-40"
                 >
                   <Zap className={`h-4 w-4 ${isTesting ? 'animate-pulse text-yellow-500' : ''}`} />
+                </button>
+                <button
+                  onClick={() => onEdit(connection)}
+                  disabled={isTesting || isDeleting}
+                  title="Edit connection"
+                  className="p-1.5 rounded-lg text-[#555555] hover:text-[#1a1a1a] hover:bg-white/70 transition-colors disabled:opacity-40"
+                >
+                  <Pencil className="h-4 w-4" />
                 </button>
                 <button
                   onClick={() => handleDelete(connection.id)}

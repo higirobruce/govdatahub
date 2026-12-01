@@ -16,6 +16,7 @@ import { Plus, Database } from 'lucide-react';
 export default function ConnectionsPage() {
   const { showToast } = useToast();
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [editingConnection, setEditingConnection] = useState<Connection | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<{ isOpen: boolean; id: string | null }>({
     isOpen: false,
     id: null,
@@ -34,6 +35,18 @@ export default function ConnectionsPage() {
     mutate('/connections');
     setSheetOpen(false);
     showToast('Connection created successfully!', 'success');
+  };
+
+  const handleEdit = (connection: Connection) => {
+    setEditingConnection(connection);
+  };
+
+  const handleUpdate = async (data: CreateConnectionDto) => {
+    if (!editingConnection) return;
+    await api.connections.update(editingConnection.id, data);
+    mutate('/connections');
+    setEditingConnection(null);
+    showToast('Connection updated successfully!', 'success');
   };
 
   const handleDelete = async (id: string): Promise<void> => {
@@ -98,6 +111,7 @@ export default function ConnectionsPage() {
           connections={connections}
           onDelete={handleDelete}
           onTest={handleTest}
+          onEdit={handleEdit}
         />
       )}
 
@@ -112,6 +126,30 @@ export default function ConnectionsPage() {
           onSubmit={handleCreate}
           onCancel={() => setSheetOpen(false)}
         />
+      </Sheet>
+
+      {/* Edit connection drawer */}
+      <Sheet
+        open={!!editingConnection}
+        onClose={() => setEditingConnection(null)}
+        title="Edit Connection"
+        description="Update connection settings. Leave the password blank to keep the existing one."
+      >
+        {editingConnection && (
+          <ConnectionForm
+            initialValues={{
+              name: editingConnection.name,
+              type: editingConnection.type,
+              host: editingConnection.host,
+              port: editingConnection.port,
+              database: editingConnection.database,
+              ssl: editingConnection.ssl,
+              warehouse: (editingConnection as any).warehouse,
+            }}
+            onSubmit={handleUpdate}
+            onCancel={() => setEditingConnection(null)}
+          />
+        )}
       </Sheet>
 
       {/* Delete confirmation */}

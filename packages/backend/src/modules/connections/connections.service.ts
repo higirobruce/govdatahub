@@ -5,6 +5,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { Connection } from '../../database/entities';
 import { EncryptionService } from '../encryption/encryption.service';
 import { CreateConnectionDto } from './dto/create-connection.dto';
+import { UpdateConnectionDto } from './dto/update-connection.dto';
 import { ConnectionResponseDto } from './dto/connection-response.dto';
 import { ConnectionConfig, DatabaseDriver } from './drivers/database-driver.interface';
 import { PostgresDriver } from './drivers/postgres.driver';
@@ -71,6 +72,49 @@ export class ConnectionsService {
 
     const config = this.encryptionService.decryptObject<ConnectionConfig>(connection.config);
     return this.toResponseDto(connection, config);
+  }
+
+  async update(id: string, organizationId: string, dto: UpdateConnectionDto): Promise<ConnectionResponseDto> {
+    const connection = await this.connectionsRepository.findOne({ where: { id, organizationId } });
+    if (!connection) throw new NotFoundException(`Connection with ID ${id} not found`);
+
+    const existing = this.encryptionService.decryptObject<ConnectionConfig>(connection.config);
+
+    const merged: ConnectionConfig = {
+      host: dto.host !== undefined ? dto.host : existing.host,
+      port: dto.port !== undefined ? dto.port : existing.port,
+      username: dto.username !== undefined ? dto.username : existing.username,
+      // Keep existing password when field is omitted or empty
+      password: dto.password ? dto.password : existing.password,
+      database: dto.database !== undefined ? dto.database : existing.database,
+      ssl: dto.ssl !== undefined ? dto.ssl : existing.ssl,
+      warehouse: dto.warehouse !== undefined ? dto.warehouse : existing.warehouse,
+      keyFile: dto.keyFile !== undefined ? dto.keyFile : existing.keyFile,
+    };
+
+    // Test the new config if credentials or host changed
+    const credentialsChanged =
+      (dto.password && dto.password !== existing.password) ||
+      dto.host !== undefined ||
+      dto.port !== undefined ||
+      dto.username !== undefined;
+
+    if (credentialsChanged) {
+      try {
+        const driver = this.createDriver(connection.type);
+        await driver.connect(merged);
+        await driver.testConnection();
+        await driver.disconnect();
+      } catch (error) {
+        throw new BadRequestException(`Connection test failed: ${error.message}`);
+      }
+    }
+
+    connection.config = this.encryptionService.encryptObject(merged);
+    if (dto.name) connection.name = dto.name;
+
+    const saved = await this.connectionsRepository.save(connection);
+    return this.toResponseDto(saved, merged);
   }
 
   async remove(id: string, organizationId: string): Promise<void> {
