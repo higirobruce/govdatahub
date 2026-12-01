@@ -43,6 +43,9 @@ import {
   MatchEntity,
   MatchDecision,
   MatchGoldPair,
+  TableMetadata,
+  GlossaryTerm,
+  ColumnMetadata,
 } from './database/entities';
 import { OrganizationSettings } from './database/entities/organization-settings.entity';
 import { EncryptionModule } from './modules/encryption/encryption.module';
@@ -68,6 +71,9 @@ import { AdminModule } from './modules/admin/admin.module';
 import { AlertsModule } from './modules/alerts/alerts.module';
 import { CatalogSearchModule } from './modules/catalog-search/catalog-search.module';
 import { MatchingModule } from './modules/matching/matching.module';
+import { ColumnMetadataModule } from './modules/column-metadata/column-metadata.module';
+import { TableMetadataModule } from './modules/table-metadata/table-metadata.module';
+import { GlossaryModule } from './modules/glossary/glossary.module';
 
 @Module({
   imports: [
@@ -122,6 +128,9 @@ import { MatchingModule } from './modules/matching/matching.module';
           MatchEntity,
           MatchDecision,
           MatchGoldPair,
+          TableMetadata,
+          GlossaryTerm,
+          ColumnMetadata,
         ],
         synchronize: false, // Use migrations
         logging: configService.get('NODE_ENV') === 'development',
@@ -171,6 +180,9 @@ import { MatchingModule } from './modules/matching/matching.module';
     AlertsModule,
     CatalogSearchModule,
     MatchingModule,
+    ColumnMetadataModule,
+    TableMetadataModule,
+    GlossaryModule,
   ],
   controllers: [AppController],
   providers: [

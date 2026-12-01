@@ -8,7 +8,11 @@ import {
   TransformationRun,
   SavedCrossQuery,
   DatasetShare,
+  Dashboard,
+  Pipeline,
+  Notebook,
 } from '../../database/entities';
+// Transformation is already in the list; it's re-used by LineageController for column-lineage
 import { LineageController } from './lineage.controller';
 import { LineageBuilderService } from './lineage-builder.service';
 
@@ -22,6 +26,9 @@ import { LineageBuilderService } from './lineage-builder.service';
       TransformationRun,
       SavedCrossQuery,
       DatasetShare,
+      Dashboard,
+      Pipeline,
+      Notebook,
     ]),
   ],
   controllers: [LineageController],

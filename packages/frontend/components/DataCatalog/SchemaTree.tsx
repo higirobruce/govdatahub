@@ -1,12 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import useSWR from 'swr';
 import { api, SuggestedCheck } from '@/lib/api';
 import { SchemaInfo, TableInfo, ColumnInfo } from '@/types';
 import { TableProfilePanel } from '@/components/quality/TableProfilePanel';
 import { useToast } from '@/components/ui/toast';
-import { BarChart2, Loader2, Sparkles } from 'lucide-react';
+import { BarChart2, Loader2, Sparkles, Pencil, Check, X, Tag } from 'lucide-react';
 
 interface SchemaTreeProps {
   connectionId: string;
@@ -168,6 +168,14 @@ function TableNode({
   const [suggestions, setSuggestions] = useState<SuggestedCheck[] | null>(null);
   const [isSuggesting, setIsSuggesting] = useState(false);
   const [addingIndex, setAddingIndex] = useState<number | null>(null);
+  const [columnMetaMap, setColumnMetaMap] = useState<Record<string, any>>({});
+  const [editingColumn, setEditingColumn] = useState<string | null>(null);
+  const [metaDraft, setMetaDraft] = useState({ description: '', tags: '', owner: '' });
+  const [savingMeta, setSavingMeta] = useState(false);
+  const [tableMeta, setTableMeta] = useState<any>(null);
+  const [editingTableMeta, setEditingTableMeta] = useState(false);
+  const [tableMetaDraft, setTableMetaDraft] = useState({ description: '', tags: '', owner: '', classification: '' });
+  const [savingTableMeta, setSavingTableMeta] = useState(false);
   const { showToast } = useToast();
 
   const handleProfile = async (e: React.MouseEvent) => {
@@ -232,6 +240,91 @@ function TableNode({
     isExpanded ? `/connections/${connectionId}/tables/${table.name}/columns` : null,
     () => api.schema.getColumns(connectionId, table.name, table.schema)
   );
+
+  useEffect(() => {
+    if (!columns?.length) return;
+    api.columnMetadata
+      .listForTable(connectionId, table.schema, table.name)
+      .then((list) => {
+        const map: Record<string, any> = {};
+        for (const item of list) map[item.columnName] = item;
+        setColumnMetaMap(map);
+      })
+      .catch(() => {});
+  }, [columns, connectionId, table.schema, table.name]);
+
+  useEffect(() => {
+    api.tableMetadata
+      .get(connectionId, table.schema, table.name)
+      .then((meta) => setTableMeta(meta))
+      .catch(() => {});
+  }, [connectionId, table.schema, table.name]);
+
+  const openTableMetaEditor = () => {
+    setTableMetaDraft({
+      description: tableMeta?.description ?? '',
+      tags: (tableMeta?.tags ?? []).join(', '),
+      owner: tableMeta?.owner ?? '',
+      classification: tableMeta?.classification ?? '',
+    });
+    setEditingTableMeta(true);
+  };
+
+  const saveTableMeta = async () => {
+    setSavingTableMeta(true);
+    try {
+      const saved = await api.tableMetadata.upsert(connectionId, table.schema, table.name, {
+        description: tableMetaDraft.description || undefined,
+        tags: tableMetaDraft.tags ? tableMetaDraft.tags.split(',').map((t) => t.trim()).filter(Boolean) : [],
+        owner: tableMetaDraft.owner || undefined,
+        classification: tableMetaDraft.classification || undefined,
+      });
+      setTableMeta(saved);
+      setEditingTableMeta(false);
+      showToast('Table metadata saved', 'success');
+    } catch {
+      showToast('Failed to save table metadata', 'error');
+    } finally {
+      setSavingTableMeta(false);
+    }
+  };
+
+  const openMetaEditor = (columnName: string) => {
+    const existing = columnMetaMap[columnName];
+    setMetaDraft({
+      description: existing?.description ?? '',
+      tags: (existing?.tags ?? []).join(', '),
+      owner: existing?.owner ?? '',
+    });
+    setEditingColumn(columnName);
+  };
+
+  const saveMeta = async () => {
+    if (!editingColumn) return;
+    setSavingMeta(true);
+    try {
+      const saved = await api.columnMetadata.upsert(
+        connectionId,
+        table.schema,
+        table.name,
+        editingColumn,
+        {
+          description: metaDraft.description || undefined,
+          tags: metaDraft.tags
+            ? metaDraft.tags.split(',').map((t) => t.trim()).filter(Boolean)
+            : [],
+          owner: metaDraft.owner || undefined,
+        },
+      );
+      setColumnMetaMap((prev) => ({ ...prev, [editingColumn]: saved }));
+      setEditingColumn(null);
+      showToast('Column metadata saved', 'success');
+    } catch {
+      showToast('Failed to save metadata', 'error');
+    } finally {
+      setSavingMeta(false);
+    }
+  };
 
   // Helper to determine if a column name needs quoting (has uppercase, special chars, or is a reserved word)
   const needsQuoting = (columnName: string): boolean => {
@@ -308,8 +401,92 @@ function TableNode({
               : <Sparkles className="h-3 w-3" />}
             Suggest checks
           </button>
+          <button
+            onClick={(e) => { e.stopPropagation(); openTableMetaEditor(); }}
+            className="text-xs px-1.5 py-1 text-teal-600 hover:text-teal-800 flex items-center gap-0.5"
+            title="Edit table metadata"
+          >
+            <Pencil className="h-3 w-3" />
+            Docs
+          </button>
         </div>
       </div>
+
+      {/* Table metadata display */}
+      {!editingTableMeta && tableMeta && (tableMeta.description || tableMeta.tags?.length || tableMeta.owner || tableMeta.classification) && (
+        <div className="ml-6 mt-0.5 mb-1 px-2 py-1 bg-teal-50/60 border border-teal-100 rounded text-[10px] space-y-0.5">
+          {tableMeta.description && <p className="text-[#555555]">{tableMeta.description}</p>}
+          <div className="flex flex-wrap gap-1">
+            {tableMeta.classification && (
+              <span className="px-1.5 py-0.5 bg-teal-100 text-teal-700 rounded-full">{tableMeta.classification}</span>
+            )}
+            {tableMeta.owner && (
+              <span className="px-1.5 py-0.5 bg-blue-100 text-blue-700 rounded-full">{tableMeta.owner}</span>
+            )}
+            {(tableMeta.tags ?? []).map((tag: string) => (
+              <span key={tag} className="px-1.5 py-0.5 bg-gray-100 text-gray-600 rounded-full flex items-center gap-0.5">
+                <Tag className="h-2 w-2" />{tag}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Table metadata editor */}
+      {editingTableMeta && (
+        <div className="ml-6 mt-1 mb-1 p-2 bg-white border border-teal-200 rounded shadow-sm space-y-1.5" onClick={(e) => e.stopPropagation()}>
+          <p className="text-[10px] font-semibold text-teal-700 mb-1">Edit table metadata</p>
+          <input
+            autoFocus
+            type="text"
+            placeholder="Description…"
+            value={tableMetaDraft.description}
+            onChange={(e) => setTableMetaDraft((d) => ({ ...d, description: e.target.value }))}
+            className="w-full text-[11px] border border-[#e0e0e0] rounded px-2 py-1 outline-none focus:border-teal-400"
+          />
+          <input
+            type="text"
+            placeholder="Tags (comma-separated)"
+            value={tableMetaDraft.tags}
+            onChange={(e) => setTableMetaDraft((d) => ({ ...d, tags: e.target.value }))}
+            className="w-full text-[11px] border border-[#e0e0e0] rounded px-2 py-1 outline-none focus:border-teal-400"
+          />
+          <input
+            type="text"
+            placeholder="Owner"
+            value={tableMetaDraft.owner}
+            onChange={(e) => setTableMetaDraft((d) => ({ ...d, owner: e.target.value }))}
+            className="w-full text-[11px] border border-[#e0e0e0] rounded px-2 py-1 outline-none focus:border-teal-400"
+          />
+          <select
+            value={tableMetaDraft.classification}
+            onChange={(e) => setTableMetaDraft((d) => ({ ...d, classification: e.target.value }))}
+            className="w-full text-[11px] border border-[#e0e0e0] rounded px-2 py-1 outline-none focus:border-teal-400 bg-white"
+          >
+            <option value="">Classification…</option>
+            <option value="Public">Public</option>
+            <option value="Internal">Internal</option>
+            <option value="Confidential">Confidential</option>
+            <option value="Restricted">Restricted</option>
+          </select>
+          <div className="flex gap-1 justify-end">
+            <button
+              onClick={() => setEditingTableMeta(false)}
+              className="text-[10px] px-2 py-0.5 rounded border border-[#e0e0e0] text-[#777] hover:bg-gray-50 flex items-center gap-0.5"
+            >
+              <X className="h-2.5 w-2.5" /> Cancel
+            </button>
+            <button
+              onClick={saveTableMeta}
+              disabled={savingTableMeta}
+              className="text-[10px] px-2 py-0.5 rounded bg-teal-600 text-white hover:bg-teal-700 disabled:opacity-50 flex items-center gap-0.5"
+            >
+              {savingTableMeta ? <Loader2 className="h-2.5 w-2.5 animate-spin" /> : <Check className="h-2.5 w-2.5" />}
+              Save
+            </button>
+          </div>
+        </div>
+      )}
 
       {(isProfileLoading || profileData) && (
         <div className="ml-6 mt-1">
@@ -379,36 +556,112 @@ function TableNode({
           {columns && columns.map((column) => {
             const requiresQuoting = needsQuoting(column.name);
             const displayName = formatColumnName(column.name);
+            const meta = columnMetaMap[column.name];
+            const isEditing = editingColumn === column.name;
 
             return (
-              <div
-                key={column.name}
-                className="flex items-center space-x-2 p-2 hover:bg-gray-50 rounded text-xs group/col"
-                title={requiresQuoting ? `Use in SQL as: ${displayName}` : undefined}
-              >
-                <svg
-                  className={`h-3 w-3 ${column.isPrimaryKey ? 'text-yellow-500' : 'text-gray-400'}`}
-                  fill="currentColor"
-                  viewBox="0 0 20 20"
+              <div key={column.name} className="rounded mb-0.5">
+                <div
+                  className="flex items-center space-x-2 p-2 hover:bg-gray-50 rounded text-xs group/col"
+                  title={requiresQuoting ? `Use in SQL as: ${displayName}` : undefined}
                 >
-                  {column.isPrimaryKey ? (
-                    <path d="M10 2a6 6 0 00-6 6v3.586l-.707.707A1 1 0 004 14h12a1 1 0 00.707-1.707L16 11.586V8a6 6 0 00-6-6z" />
-                  ) : (
-                    <circle cx="10" cy="10" r="3" />
-                  )}
-                </svg>
-                <span className={`font-mono ${requiresQuoting ? 'text-blue-700' : 'text-gray-700'}`}>
-                  {displayName}
-                </span>
-                {requiresQuoting && (
-                  <span className="text-[10px] text-blue-600 bg-blue-50 px-1 rounded">
-                    quote
+                  <svg
+                    className={`h-3 w-3 shrink-0 ${column.isPrimaryKey ? 'text-yellow-500' : 'text-gray-400'}`}
+                    fill="currentColor"
+                    viewBox="0 0 20 20"
+                  >
+                    {column.isPrimaryKey ? (
+                      <path d="M10 2a6 6 0 00-6 6v3.586l-.707.707A1 1 0 004 14h12a1 1 0 00.707-1.707L16 11.586V8a6 6 0 00-6-6z" />
+                    ) : (
+                      <circle cx="10" cy="10" r="3" />
+                    )}
+                  </svg>
+                  <span className={`font-mono ${requiresQuoting ? 'text-blue-700' : 'text-gray-700'}`}>
+                    {displayName}
                   </span>
+                  {requiresQuoting && (
+                    <span className="text-[10px] text-blue-600 bg-blue-50 px-1 rounded">quote</span>
+                  )}
+                  <span className="text-gray-500 flex-1">
+                    {column.type}
+                    {!column.nullable && <span className="text-red-600 ml-1">*</span>}
+                  </span>
+                  <button
+                    onClick={(e) => { e.stopPropagation(); openMetaEditor(column.name); }}
+                    className="opacity-0 group-hover/col:opacity-100 text-indigo-500 hover:text-indigo-700 p-0.5 rounded"
+                    title="Edit column metadata"
+                  >
+                    <Pencil className="h-3 w-3" />
+                  </button>
+                </div>
+
+                {/* Inline metadata display */}
+                {!isEditing && meta && (meta.description || meta.tags?.length || meta.owner) && (
+                  <div className="ml-5 mb-1 px-2 py-1 bg-indigo-50/60 rounded text-[10px] space-y-0.5">
+                    {meta.description && (
+                      <p className="text-[#555555]">{meta.description}</p>
+                    )}
+                    <div className="flex flex-wrap gap-1">
+                      {meta.owner && (
+                        <span className="px-1.5 py-0.5 bg-indigo-100 text-indigo-700 rounded-full">
+                          {meta.owner}
+                        </span>
+                      )}
+                      {(meta.tags ?? []).map((tag: string) => (
+                        <span key={tag} className="px-1.5 py-0.5 bg-gray-100 text-gray-600 rounded-full flex items-center gap-0.5">
+                          <Tag className="h-2 w-2" />{tag}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
                 )}
-                <span className="text-gray-500">
-                  {column.type}
-                  {!column.nullable && <span className="text-red-600 ml-1">*</span>}
-                </span>
+
+                {/* Inline metadata editor */}
+                {isEditing && (
+                  <div
+                    className="ml-5 mb-1 p-2 bg-white border border-indigo-200 rounded shadow-sm space-y-1.5"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <input
+                      autoFocus
+                      type="text"
+                      placeholder="Description…"
+                      value={metaDraft.description}
+                      onChange={(e) => setMetaDraft((d) => ({ ...d, description: e.target.value }))}
+                      className="w-full text-[11px] border border-[#e0e0e0] rounded px-2 py-1 outline-none focus:border-indigo-400"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Tags (comma-separated)"
+                      value={metaDraft.tags}
+                      onChange={(e) => setMetaDraft((d) => ({ ...d, tags: e.target.value }))}
+                      className="w-full text-[11px] border border-[#e0e0e0] rounded px-2 py-1 outline-none focus:border-indigo-400"
+                    />
+                    <input
+                      type="text"
+                      placeholder="Owner"
+                      value={metaDraft.owner}
+                      onChange={(e) => setMetaDraft((d) => ({ ...d, owner: e.target.value }))}
+                      className="w-full text-[11px] border border-[#e0e0e0] rounded px-2 py-1 outline-none focus:border-indigo-400"
+                    />
+                    <div className="flex gap-1 justify-end">
+                      <button
+                        onClick={() => setEditingColumn(null)}
+                        className="text-[10px] px-2 py-0.5 rounded border border-[#e0e0e0] text-[#777] hover:bg-gray-50 flex items-center gap-0.5"
+                      >
+                        <X className="h-2.5 w-2.5" /> Cancel
+                      </button>
+                      <button
+                        onClick={saveMeta}
+                        disabled={savingMeta}
+                        className="text-[10px] px-2 py-0.5 rounded bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 flex items-center gap-0.5"
+                      >
+                        {savingMeta ? <Loader2 className="h-2.5 w-2.5 animate-spin" /> : <Check className="h-2.5 w-2.5" />}
+                        Save
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
             );
           })}
