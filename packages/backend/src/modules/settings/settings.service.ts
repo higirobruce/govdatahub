@@ -151,6 +151,7 @@ export class SettingsService {
         ],
         requiresApiKey: true,
         requiresEndpoint: false,
+        available: false,
       },
       {
         id: AiProvider.ANTHROPIC,
@@ -174,6 +175,7 @@ export class SettingsService {
         ],
         requiresApiKey: true,
         requiresEndpoint: false,
+        available: false,
       },
       {
         id: AiProvider.AZURE,
@@ -192,6 +194,7 @@ export class SettingsService {
         ],
         requiresApiKey: true,
         requiresEndpoint: true,
+        available: false,
       },
       {
         id: AiProvider.LOCAL,
@@ -215,6 +218,7 @@ export class SettingsService {
         ],
         requiresApiKey: false,
         requiresEndpoint: true,
+        available: true,
       },
       {
         id: AiProvider.CUSTOM,
@@ -228,6 +232,7 @@ export class SettingsService {
         ],
         requiresApiKey: false,
         requiresEndpoint: true,
+        available: true,
       },
     ];
   }

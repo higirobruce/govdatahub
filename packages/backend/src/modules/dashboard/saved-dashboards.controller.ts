@@ -68,7 +68,7 @@ export class SavedDashboardsController {
   @ApiParam({ name: 'id', description: 'Dashboard ID' })
   async share(@Param('id') id: string, @Request() req: any) {
     const { token, expiresAt } = await this.service.generateShareToken(id, req.user.organizationId, this.jwtService);
-    const frontendUrl = process.env.NEXT_PUBLIC_FRONTEND_URL || 'http://localhost:3000';
+    const frontendUrl = process.env.FRONTEND_URL || process.env.NEXT_PUBLIC_FRONTEND_URL || 'http://localhost:3000';
     return {
       token,
       expiresAt,

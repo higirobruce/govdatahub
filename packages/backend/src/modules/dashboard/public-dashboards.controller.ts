@@ -1,8 +1,10 @@
 import { Controller, Get, Param } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiParam } from '@nestjs/swagger';
 import { JwtService } from '@nestjs/jwt';
+import { Public } from '../auth/decorators/public.decorator';
 import { SavedDashboardsService } from './saved-dashboards.service';
 
+@Public()
 @ApiTags('public')
 @Controller('public/dashboards')
 export class PublicDashboardsController {

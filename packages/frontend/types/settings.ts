@@ -80,6 +80,7 @@ export interface AiProviderInfo {
   models: AiProviderModel[];
   requiresApiKey: boolean;
   requiresEndpoint: boolean;
+  available: boolean;
 }
 
 export interface UpdateSettingsDto {
