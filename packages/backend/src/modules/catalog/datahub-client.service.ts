@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import axios, { AxiosInstance } from 'axios';
 import { ICatalogClient } from './catalog-client.interface';
 
-// Map OpenMetadata serviceType values to DataHub platform IDs
+// Map OpenMetadata serviceType values → DataHub platform IDs
 const DH_PLATFORM: Record<string, string> = {
   Postgres: 'postgres',
   Mysql: 'mysql',
@@ -15,6 +15,17 @@ const DH_PLATFORM: Record<string, string> = {
   SQLite: 'sqlite',
   CustomDatabase: 'other',
 };
+
+// Ordered longest-first so startsWith can't have a prefix collision
+const NODE_PREFIXES = [
+  'dataset_share',
+  'transformation',
+  'staged_data',
+  'cross_query',
+  'import_job',
+  'connection',
+] as const;
+type NodePrefix = typeof NODE_PREFIXES[number];
 
 function mapColumnType(sqlType: string): object {
   const t = sqlType.toUpperCase();
@@ -41,8 +52,16 @@ export class DataHubClientService implements ICatalogClient {
   /** service name (datagate-{connId}) → DataHub platform ID */
   private readonly platformMap = new Map<string, string>();
 
+  // Lineage accumulators — reset on each configure() call
+  private datasetUpstreams = new Map<string, Set<string>>(); // targetUrn → sourceUrns
+  private dataJobInputs = new Map<string, Set<string>>();    // dataJobUrn → inputDatasetUrns
+  private dataJobOutputs = new Map<string, Set<string>>();   // dataJobUrn → outputDatasetUrns
+
   configure(host: string, token: string): void {
     this.platformMap.clear();
+    this.datasetUpstreams.clear();
+    this.dataJobInputs.clear();
+    this.dataJobOutputs.clear();
     this.client = axios.create({
       baseURL: host.replace(/\/$/, ''),
       timeout: 15_000,
@@ -55,21 +74,19 @@ export class DataHubClientService implements ICatalogClient {
 
   async testConnectivity(): Promise<boolean> {
     this.assertConfigured();
-    // DataHub GMS health check
     await this.client!.get('/config');
     return true;
   }
 
   /**
    * Store the platform mapping for later URN construction.
-   * DataHub datasets carry platform in the URN so no separate entity call is needed.
+   * DataHub datasets carry platform in the URN, so no separate entity call is needed.
    */
   async upsertDatabaseService(_fqn: string, payload: any): Promise<void> {
-    const platform = DH_PLATFORM[payload.serviceType] ?? 'other';
+    const platform = DH_PLATFORM[payload.serviceType as string] ?? 'other';
     this.platformMap.set(payload.name as string, platform);
   }
 
-  /** DataHub containers are optional; skip for now. */
   async upsertDatabase(_payload: any): Promise<void> {}
 
   async upsertTable(payload: any): Promise<void> {
@@ -107,7 +124,7 @@ export class DataHubClientService implements ICatalogClient {
     const urn = `urn:li:dataFlow:(datagate,${payload.name as string},PROD)`;
     await this.ingest('dataFlow', urn, 'dataFlowInfo', {
       name: payload.displayName as string,
-      description: payload.description as string ?? '',
+      description: (payload.description as string) ?? '',
       orchestrator: 'datagate',
     });
   }
@@ -118,21 +135,123 @@ export class DataHubClientService implements ICatalogClient {
     const urn = `urn:li:dataJob:(${flowUrn},${payload.name as string})`;
     await this.ingest('dataJob', urn, 'dataJobInfo', {
       name: payload.displayName as string,
-      description: payload.description as string ?? '',
+      description: (payload.description as string) ?? '',
       type: 'BATCH',
       flowUrn,
     });
   }
 
-  /** Lineage requires mapping application entity IDs to DataHub URNs — skip gracefully. */
-  async putLineage(_payload: any): Promise<void> {
-    this.logger.debug('DataHub lineage sync not yet implemented; skipping edge.');
+  /**
+   * Accumulate a lineage edge — no HTTP call yet.
+   * Node IDs are in the format "{nodeType}-{uuid}" where nodeType is one of:
+   * connection, import_job, staged_data, transformation, cross_query, dataset_share.
+   */
+  async putLineage(payload: any): Promise<void> {
+    const fromUrn = this.nodeIdToUrn(payload.edge.fromEntity.id as string);
+    const toUrn = this.nodeIdToUrn(payload.edge.toEntity.id as string);
+    if (!fromUrn || !toUrn) {
+      this.logger.debug(
+        `DataHub lineage: cannot build URN for ${payload.edge.fromEntity.id as string} → ${payload.edge.toEntity.id as string}; skipping.`,
+      );
+      return;
+    }
+
+    const toIsJob = toUrn.startsWith('urn:li:dataJob:');
+    const fromIsJob = fromUrn.startsWith('urn:li:dataJob:');
+
+    if (toIsJob) {
+      // source dataset → target dataJob (input)
+      if (!this.dataJobInputs.has(toUrn)) this.dataJobInputs.set(toUrn, new Set());
+      this.dataJobInputs.get(toUrn)!.add(fromUrn);
+    } else if (fromIsJob) {
+      // source dataJob → target dataset (output)
+      if (!this.dataJobOutputs.has(fromUrn)) this.dataJobOutputs.set(fromUrn, new Set());
+      this.dataJobOutputs.get(fromUrn)!.add(toUrn);
+    } else {
+      // dataset → dataset upstream lineage
+      if (!this.datasetUpstreams.has(toUrn)) this.datasetUpstreams.set(toUrn, new Set());
+      this.datasetUpstreams.get(toUrn)!.add(fromUrn);
+    }
   }
 
-  /** DataHub query usage ingestion is complex; skip gracefully. */
+  /**
+   * Push all accumulated lineage to DataHub in one batch.
+   * Called once by catalog.service.ts after the per-edge putLineage loop.
+   */
+  async flushLineage(): Promise<{ synced: number; errors: string[] }> {
+    this.assertConfigured();
+    let synced = 0;
+    const errors: string[] = [];
+
+    const auditStamp = { time: Date.now(), actor: 'urn:li:corpuser:datagate' };
+
+    // 1. Dataset → Dataset upstreamLineage
+    for (const [targetUrn, sources] of this.datasetUpstreams) {
+      try {
+        await this.ingest('dataset', targetUrn, 'upstreamLineage', {
+          upstreams: Array.from(sources).map((src) => ({
+            dataset: src,
+            type: 'TRANSFORMED',
+            auditStamp,
+          })),
+        });
+        synced++;
+      } catch (err: any) {
+        errors.push(`lineage ${targetUrn}: ${err.message as string}`);
+      }
+    }
+
+    // 2. DataJob input/output aspects — merge inputs + outputs per job
+    const dataJobUrns = new Set([...this.dataJobInputs.keys(), ...this.dataJobOutputs.keys()]);
+    for (const jobUrn of dataJobUrns) {
+      try {
+        await this.ingest('dataJob', jobUrn, 'dataJobInputOutput', {
+          inputDatasets: Array.from(this.dataJobInputs.get(jobUrn) ?? []),
+          outputDatasets: Array.from(this.dataJobOutputs.get(jobUrn) ?? []),
+          inputDatajobs: [],
+        });
+        synced++;
+      } catch (err: any) {
+        errors.push(`lineage job ${jobUrn}: ${err.message as string}`);
+      }
+    }
+
+    this.datasetUpstreams.clear();
+    this.dataJobInputs.clear();
+    this.dataJobOutputs.clear();
+
+    return { synced, errors };
+  }
+
   async postQueryHistory(_payload: any): Promise<void> {}
 
   // ─── Internals ─────────────────────────────────────────────────────────────
+
+  private nodeIdToUrn(nodeId: string): string | null {
+    for (const prefix of NODE_PREFIXES) {
+      const separator = `${prefix}-`;
+      if (nodeId.startsWith(separator)) {
+        const id = nodeId.slice(separator.length);
+        switch (prefix as NodePrefix) {
+          case 'connection': {
+            const platform = this.platformMap.get(`datagate-${id}`) ?? 'other';
+            return `urn:li:dataset:(urn:li:dataPlatform:${platform},datagate-connection-${id},PROD)`;
+          }
+          case 'transformation':
+            return `urn:li:dataJob:(urn:li:dataFlow:(datagate,datagate-pipelines,PROD),transformation-${id})`;
+          case 'import_job':
+            return `urn:li:dataJob:(urn:li:dataFlow:(datagate,datagate-pipelines,PROD),import-job-${id})`;
+          case 'staged_data':
+            return `urn:li:dataset:(urn:li:dataPlatform:other,datagate-staged-${id},PROD)`;
+          case 'cross_query':
+            return `urn:li:dataJob:(urn:li:dataFlow:(datagate,datagate-pipelines,PROD),cross-query-${id})`;
+          case 'dataset_share':
+            return `urn:li:dataset:(urn:li:dataPlatform:other,datagate-share-${id},PROD)`;
+        }
+      }
+    }
+    return null;
+  }
 
   private assertConfigured(): void {
     if (!this.client) {
