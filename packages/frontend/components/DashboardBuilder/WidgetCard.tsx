@@ -152,8 +152,8 @@ export function WidgetCard({ widget, onSelect, onDelete, isPreviewMode, globalFi
           if (!chartData?.xAxis || !chartData?.series) {
             throw new Error('Invalid data structure for line chart');
           }
-          return <LineChart data={chartData} title="" height={height} {...widget.config} onDataPointClick={onCrossFilter ? (params) => {
-            onCrossFilter({ column: widget.dataSource?.xColumn || 'value', value: String(params.name) });
+          return <LineChart data={chartData} title="" height={height} {...widget.config} onValueClick={onCrossFilter ? (name) => {
+            onCrossFilter({ column: widget.dataSource?.xColumn || 'value', value: name });
           } : undefined} />;
         }
 
@@ -162,8 +162,8 @@ export function WidgetCard({ widget, onSelect, onDelete, isPreviewMode, globalFi
           if (!chartData?.xAxis || !chartData?.series) {
             throw new Error('Invalid data structure for bar chart');
           }
-          return <BarChart data={chartData} title="" height={height} {...widget.config} onDataPointClick={onCrossFilter ? (params) => {
-            onCrossFilter({ column: widget.dataSource?.xColumn || 'value', value: String(params.name) });
+          return <BarChart data={chartData} title="" height={height} {...widget.config} onValueClick={onCrossFilter ? (name) => {
+            onCrossFilter({ column: widget.dataSource?.xColumn || 'value', value: name });
           } : undefined} />;
         }
 
@@ -172,8 +172,8 @@ export function WidgetCard({ widget, onSelect, onDelete, isPreviewMode, globalFi
           if (!Array.isArray(chartData)) {
             throw new Error('Invalid data structure for pie chart');
           }
-          return <PieChart data={chartData} title="" height={height} {...widget.config} onDataPointClick={onCrossFilter ? (params) => {
-            onCrossFilter({ column: widget.dataSource?.xColumn || 'value', value: String(params.name) });
+          return <PieChart data={chartData} title="" height={height} {...widget.config} onValueClick={onCrossFilter ? (name) => {
+            onCrossFilter({ column: widget.dataSource?.xColumn || 'value', value: name });
           } : undefined} />;
         }
 
@@ -190,8 +190,8 @@ export function WidgetCard({ widget, onSelect, onDelete, isPreviewMode, globalFi
           if (!chartData?.xAxis || !chartData?.series) {
             throw new Error('Invalid data structure for area chart');
           }
-          return <AreaChart data={chartData} title="" height={height} {...widget.config} onDataPointClick={onCrossFilter ? (params) => {
-            onCrossFilter({ column: widget.dataSource?.xColumn || 'value', value: String(params.name) });
+          return <AreaChart data={chartData} title="" height={height} {...widget.config} onValueClick={onCrossFilter ? (name) => {
+            onCrossFilter({ column: widget.dataSource?.xColumn || 'value', value: name });
           } : undefined} />;
         }
 

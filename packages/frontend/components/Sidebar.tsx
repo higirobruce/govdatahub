@@ -31,6 +31,7 @@ import {
   Building2,
   LayoutGrid,
   Bell,
+  BarChart3,
 } from 'lucide-react';
 
 interface NavItem {

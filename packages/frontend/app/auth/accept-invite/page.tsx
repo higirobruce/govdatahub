@@ -102,7 +102,7 @@ export default function AcceptInvitePage() {
           </div>
           <CardTitle>Accept Invitation</CardTitle>
           <CardDescription>
-            You've been invited as <strong className="capitalize">{invite.role.replace('_', ' ')}</strong>.
+            You&apos;ve been invited as <strong className="capitalize">{invite.role.replace('_', ' ')}</strong>.
             Set up your account to get started.
           </CardDescription>
         </CardHeader>

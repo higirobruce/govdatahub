@@ -319,7 +319,12 @@ export default function DashboardsPage() {
       <div className="flex gap-6">
         {/* Dashboard Grid */}
         <div className={`flex-1 transition-all duration-300 ${isConfigPanelOpen ? 'mr-0' : ''}`}>
-          <DashboardFilterBar filters={globalFilters} onFiltersChange={setGlobalFilters} />
+          <DashboardFilterBar
+            filters={[]}
+            values={globalFilters}
+            onChange={(name, value) => setGlobalFilters((prev) => ({ ...prev, [name]: String(value) }))}
+            onReset={() => setGlobalFilters({})}
+          />
 
           {crossFilter && (
             <div className="flex items-center gap-2 px-4 py-2 bg-[#eff6ff] border border-[#60a5fa] rounded-lg mb-3 text-sm">
