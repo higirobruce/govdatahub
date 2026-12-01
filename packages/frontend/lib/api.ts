@@ -731,6 +731,8 @@ export const api = {
       }),
     remove: (id: string): Promise<void> =>
       request(`/dashboards/${id}`, { method: 'DELETE' }),
+    share: (id: string): Promise<{ token: string; expiresAt: string; shareUrl: string; embedCode: string }> =>
+      request(`/dashboards/${id}/share`, { method: 'POST' }),
   },
 
   dataProducts: {

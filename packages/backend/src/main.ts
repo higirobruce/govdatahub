@@ -8,6 +8,13 @@ import { AppModule } from './app.module';
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
 
+  // Allow iframe embedding for public dashboard viewer before Helmet locks frame-ancestors
+  app.use('/api/public', (_req: any, res: any, next: any) => {
+    res.removeHeader('X-Frame-Options');
+    res.setHeader('Content-Security-Policy', "frame-ancestors *");
+    next();
+  });
+
   // Security headers
   app.use(helmet());
 

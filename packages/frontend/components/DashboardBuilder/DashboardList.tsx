@@ -29,8 +29,8 @@ export function DashboardList({ onClose, onLoad, onShare }: DashboardListProps) 
     setIsLoading(true);
     setFetchError(null);
     try {
-      const data = await api.savedDashboards.list();
-      setDashboards(data as Dashboard[]);
+      const data = await api.dashboards.list();
+      setDashboards(data as unknown as Dashboard[]);
     } catch (err) {
       setFetchError(err instanceof Error ? err.message : 'Failed to load dashboards');
     } finally {
@@ -49,7 +49,7 @@ export function DashboardList({ onClose, onLoad, onShare }: DashboardListProps) 
   const confirmDelete = async () => {
     if (!deleteConfirm.id) return;
     try {
-      await api.savedDashboards.remove(deleteConfirm.id);
+      await api.dashboards.remove(deleteConfirm.id);
       await loadDashboards();
     } catch (err) {
       setFetchError(err instanceof Error ? err.message : 'Failed to delete dashboard');
@@ -58,8 +58,8 @@ export function DashboardList({ onClose, onLoad, onShare }: DashboardListProps) 
 
   const handleLoad = async (dashboard: Dashboard) => {
     try {
-      const full = await api.savedDashboards.get(dashboard.id!);
-      onLoad(full as Dashboard);
+      const full = await api.dashboards.get(dashboard.id!);
+      onLoad(full as unknown as Dashboard);
       onClose();
     } catch (err) {
       setFetchError(err instanceof Error ? err.message : 'Failed to load dashboard');
@@ -83,7 +83,7 @@ export function DashboardList({ onClose, onLoad, onShare }: DashboardListProps) 
       return;
     }
     try {
-      const result = await api.savedDashboards.share(dashboard.id);
+      const result = await api.dashboards.share(dashboard.id);
       await navigator.clipboard.writeText(result.shareUrl);
       showToast('Share link copied to clipboard!', 'success');
     } catch (err) {

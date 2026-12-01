@@ -18,6 +18,14 @@ export interface DashboardWidgetConfig {
   savedQueryId?: string;
   parameterBindings?: Record<string, string>;
   config?: Record<string, unknown>;
+  dataSource?: {
+    connectionId: string;
+    sql: string;
+    xColumn?: string;
+    yColumn?: string;
+    groupBy?: string;
+    refreshInterval?: number;
+  };
   [key: string]: unknown;
 }
 

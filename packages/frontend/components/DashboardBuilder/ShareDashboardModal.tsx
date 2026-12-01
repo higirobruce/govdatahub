@@ -28,7 +28,7 @@ export function ShareDashboardModal({ dashboard, dashboardId, onClose }: ShareDa
     if (!dashboardId) return;
     setIsGenerating(true);
     try {
-      const result = await api.savedDashboards.share(dashboardId);
+      const result = await api.dashboards.share(dashboardId);
       setShareData({
         shareUrl: result.shareUrl,
         embedCode: result.embedCode,

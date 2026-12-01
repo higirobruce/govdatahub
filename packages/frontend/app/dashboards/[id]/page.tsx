@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import useSWR from 'swr';
-import GridLayout from 'react-grid-layout';
+import { Responsive as ResponsiveGridLayout, WidthProvider } from 'react-grid-layout';
 import 'react-grid-layout/css/styles.css';
 import { api, type DashboardWidget } from '@/lib/api';
 import { DashboardFilterBar } from '@/components/DashboardBuilder/DashboardFilterBar';
@@ -13,6 +13,10 @@ import {
   resolveBindings,
 } from '@/components/DashboardBuilder/useDashboardFilters';
 import { SavedQueryWidget } from '@/components/DashboardBuilder/SavedQueryWidget';
+
+const ResponsiveGrid = WidthProvider(ResponsiveGridLayout);
+const BREAKPOINTS = { lg: 1200, md: 996, sm: 768, xs: 480, xxs: 0 };
+const COLS = { lg: 12, md: 10, sm: 6, xs: 4, xxs: 2 };
 
 export default function DashboardViewPage() {
   const { id } = useParams<{ id: string }>();
@@ -48,9 +52,6 @@ function DashboardView({
 }) {
   const { values, setValue, reset } = useDashboardFilters(dashboard.filters);
 
-  // Cross-filter handler: clicking a data point in a widget with
-  // `config.crossFilter` set updates that filter. Clicking the same value
-  // twice toggles the filter off so the user can return to "no selection".
   const handleCrossFilter = (filterName: string, value: string) => {
     const current = values[filterName];
     if (current === value) {
@@ -60,8 +61,6 @@ function DashboardView({
     }
   };
 
-  // react-grid-layout expects a stable layout array; use the dashboard's
-  // saved layout, falling back to a one-column stack if none was persisted.
   const layout = useMemo(
     () =>
       (dashboard.layout ?? []).length
@@ -75,6 +74,14 @@ function DashboardView({
           })),
     [dashboard.layout, dashboard.widgets],
   );
+
+  const layouts = useMemo(() => ({
+    lg: layout,
+    md: layout.map((l: any) => ({ ...l, w: Math.min(l.w, 10), x: Math.min(l.x, 10 - Math.min(l.w, 10)) })),
+    sm: layout.map((l: any) => ({ ...l, w: Math.min(l.w, 6), x: Math.min(l.x, 6 - Math.min(l.w, 6)) })),
+    xs: layout.map((l: any) => ({ ...l, w: 4, x: 0 })),
+    xxs: layout.map((l: any) => ({ ...l, w: 2, x: 0 })),
+  }), [layout]);
 
   return (
     <div className="p-6">
@@ -110,12 +117,12 @@ function DashboardView({
           No widgets on this dashboard yet
         </div>
       ) : (
-        <GridLayout
+        <ResponsiveGrid
           className="layout"
-          layout={layout}
-          cols={12}
+          layouts={layouts}
+          breakpoints={BREAKPOINTS}
+          cols={COLS}
           rowHeight={80}
-          width={1200}
           isDraggable={false}
           isResizable={false}
           margin={[12, 12]}
@@ -137,7 +144,7 @@ function DashboardView({
               </div>
             );
           })}
-        </GridLayout>
+        </ResponsiveGrid>
       )}
     </div>
   );

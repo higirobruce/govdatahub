@@ -15,6 +15,7 @@ import {
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
+import { JwtService } from '@nestjs/jwt';
 import { DashboardsService } from './dashboards.service';
 import {
   CreateDashboardDto,
@@ -29,7 +30,10 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
 export class DashboardsController {
-  constructor(private readonly dashboardsService: DashboardsService) {}
+  constructor(
+    private readonly dashboardsService: DashboardsService,
+    private readonly jwtService: JwtService,
+  ) {}
 
   @Get()
   @ApiOperation({ summary: 'List dashboards for the org' })
@@ -79,5 +83,24 @@ export class DashboardsController {
     @CurrentUser() user: User,
   ): Promise<void> {
     return this.dashboardsService.remove(id, user.organizationId);
+  }
+
+  @Post(':id/share')
+  @ApiOperation({ summary: 'Generate a share token for a dashboard' })
+  async share(
+    @Param('id') id: string,
+    @CurrentUser() user: User,
+  ): Promise<{ token: string; expiresAt: Date; shareUrl: string; embedCode: string }> {
+    const dashboard = await this.dashboardsService.getById(id, user.organizationId);
+    const expiresInSeconds = 30 * 24 * 60 * 60;
+    const token = this.jwtService.sign(
+      { type: 'dashboard_view_share', dashboardId: dashboard.id, organizationId: user.organizationId },
+      { expiresIn: expiresInSeconds },
+    );
+    const expiresAt = new Date(Date.now() + expiresInSeconds * 1000);
+    const baseUrl = process.env.FRONTEND_URL ?? process.env.NEXT_PUBLIC_FRONTEND_URL ?? 'http://localhost:3000';
+    const shareUrl = `${baseUrl}/dashboards/view/${token}`;
+    const embedCode = `<iframe src="${shareUrl}?embed=1" width="100%" height="600" frameborder="0"></iframe>`;
+    return { token, expiresAt, shareUrl, embedCode };
   }
 }

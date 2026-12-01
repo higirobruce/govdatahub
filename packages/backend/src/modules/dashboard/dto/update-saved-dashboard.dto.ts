@@ -1,4 +1,24 @@
-import { PartialType } from '@nestjs/mapped-types';
-import { CreateSavedDashboardDto } from './create-saved-dashboard.dto';
+import { IsString, IsOptional, IsArray, IsIn } from 'class-validator';
 
-export class UpdateSavedDashboardDto extends PartialType(CreateSavedDashboardDto) {}
+export class UpdateSavedDashboardDto {
+  @IsString()
+  @IsOptional()
+  name?: string;
+
+  @IsString()
+  @IsOptional()
+  description?: string;
+
+  @IsArray()
+  @IsOptional()
+  widgets?: any[];
+
+  @IsArray()
+  @IsOptional()
+  layout?: any[];
+
+  @IsString()
+  @IsOptional()
+  @IsIn(['private', 'org'])
+  visibility?: 'private' | 'org';
+}

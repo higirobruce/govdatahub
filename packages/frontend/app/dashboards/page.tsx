@@ -10,10 +10,11 @@ import { ChartConfigPanel } from '@/components/DashboardBuilder/ChartConfigPanel
 import { DashboardList } from '@/components/DashboardBuilder/DashboardList';
 import { ShareDashboardModal } from '@/components/DashboardBuilder/ShareDashboardModal';
 import { DashboardFilterBar } from '@/components/DashboardBuilder/DashboardFilterBar';
-import { Plus, Save, FolderOpen, Eye, Settings, Bell, Share2, LayoutDashboard } from 'lucide-react';
+import { DashboardFilterEditor } from '@/components/DashboardBuilder/DashboardFilterEditor';
+import { Plus, Save, FolderOpen, Eye, Settings, Bell, Share2, LayoutDashboard, Filter } from 'lucide-react';
 import { ChartWidget, DashboardLayout, Dashboard, CrossFilter } from '@/components/DashboardBuilder/types';
 import { useToast } from '@/components/ui/toast';
-import { api, type Dashboard as SavedDashboard } from '@/lib/api';
+import { api, type Dashboard as SavedDashboard, type DashboardFilterDef } from '@/lib/api';
 import { CardSkeleton } from '@/components/ui/skeleton';
 
 export default function DashboardsPage() {
@@ -31,6 +32,8 @@ export default function DashboardsPage() {
   const [currentDashboardId, setCurrentDashboardId] = useState<string | null>(null);
   const [globalFilters, setGlobalFilters] = useState<Record<string, string>>({});
   const [crossFilter, setCrossFilter] = useState<CrossFilter | null>(null);
+  const [dashboardFilters, setDashboardFilters] = useState<DashboardFilterDef[]>([]);
+  const [showFilterEditor, setShowFilterEditor] = useState(false);
 
   const { data: savedDashboards, isLoading: savedLoading } = useSWR<SavedDashboard[]>(
     'saved-dashboards',
@@ -137,12 +140,12 @@ export default function DashboardsPage() {
 
   const handleSaveDashboard = async () => {
     try {
-      const dashboardData = { name: dashboardName, widgets, layout };
+      const dashboardData = { name: dashboardName, widgets: widgets as any[], layout, filters: dashboardFilters };
       if (currentDashboardId) {
-        await api.savedDashboards.update(currentDashboardId, dashboardData);
+        await api.dashboards.update(currentDashboardId, dashboardData);
       } else {
-        const saved = await api.savedDashboards.create(dashboardData);
-        setCurrentDashboardId((saved as any).id);
+        const saved = await api.dashboards.create(dashboardData);
+        setCurrentDashboardId(saved.id);
       }
       showToast('Dashboard saved!', 'success');
     } catch (err) {
@@ -155,6 +158,8 @@ export default function DashboardsPage() {
     setWidgets(dashboard.widgets);
     setLayout(dashboard.layout);
     setCurrentDashboardId(dashboard.id ?? null);
+    setDashboardFilters((dashboard as any).filters ?? []);
+    setGlobalFilters({});
     showToast(`Dashboard "${dashboard.name}" loaded successfully!`, 'success');
   };
 
@@ -303,6 +308,21 @@ export default function DashboardsPage() {
             </Button>
 
             <Button
+              onClick={() => setShowFilterEditor(true)}
+              variant="outline"
+              size="sm"
+              className="gap-2"
+            >
+              <Filter className="w-4 h-4" />
+              Filters
+              {dashboardFilters.length > 0 && (
+                <span className="ml-1 bg-[#60a5fa] text-white text-xs rounded-full w-4 h-4 flex items-center justify-center">
+                  {dashboardFilters.length}
+                </span>
+              )}
+            </Button>
+
+            <Button
               onClick={() => handleShareDashboard()}
               variant="outline"
               size="sm"
@@ -320,9 +340,9 @@ export default function DashboardsPage() {
         {/* Dashboard Grid */}
         <div className={`flex-1 transition-all duration-300 ${isConfigPanelOpen ? 'mr-0' : ''}`}>
           <DashboardFilterBar
-            filters={[]}
+            filters={dashboardFilters}
             values={globalFilters}
-            onChange={(name, value) => setGlobalFilters((prev) => ({ ...prev, [name]: String(value) }))}
+            onChange={(name, value) => setGlobalFilters((prev) => ({ ...prev, [name]: String(value ?? '') }))}
             onReset={() => setGlobalFilters({})}
           />
 
@@ -400,6 +420,15 @@ export default function DashboardsPage() {
             setShowShareModal(false);
             setDashboardToShare(null);
           }}
+        />
+      )}
+
+      {/* Filter Editor Modal */}
+      {showFilterEditor && (
+        <DashboardFilterEditor
+          filters={dashboardFilters}
+          onChange={setDashboardFilters}
+          onClose={() => setShowFilterEditor(false)}
         />
       )}
     </div>
