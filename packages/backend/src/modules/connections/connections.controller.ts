@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   Post,
+  Patch,
   Delete,
   Body,
   Param,
@@ -14,6 +15,7 @@ import { ModuleRef } from '@nestjs/core';
 import { ApiTags, ApiOperation, ApiResponse, ApiParam, ApiBearerAuth } from '@nestjs/swagger';
 import { ConnectionsService } from './connections.service';
 import { CreateConnectionDto } from './dto/create-connection.dto';
+import { UpdateConnectionDto } from './dto/update-connection.dto';
 import { ConnectionResponseDto } from './dto/connection-response.dto';
 import { TestConnectionResponseDto } from './dto/test-connection.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
@@ -117,6 +119,26 @@ export class ConnectionsController {
   })
   findOne(@Param('id') id: string, @CurrentUser() user: User): Promise<ConnectionResponseDto> {
     return this.connectionsService.findOne(id, user.organizationId);
+  }
+
+  @Patch(':id')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.ORG_ADMIN)
+  @ApiOperation({
+    summary: 'Update a connection',
+    description: 'Update connection metadata or credentials. Omit password to keep the existing one.',
+  })
+  @ApiParam({ name: 'id', description: 'Connection ID' })
+  @ApiResponse({ status: 200, description: 'Connection updated successfully', type: ConnectionResponseDto })
+  @ApiResponse({ status: 400, description: 'Connection test failed with new credentials' })
+  @ApiResponse({ status: 404, description: 'Connection not found' })
+  async update(
+    @Param('id') id: string,
+    @Body() dto: UpdateConnectionDto,
+    @CurrentUser() user: User,
+  ): Promise<ConnectionResponseDto> {
+    const result = await this.connectionsService.update(id, user.organizationId, dto);
+    this.triggerCatalogSync(user.organizationId, 'syncConnections');
+    return result;
   }
 
   @Delete(':id')

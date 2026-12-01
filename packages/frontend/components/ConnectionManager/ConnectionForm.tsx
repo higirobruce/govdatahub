@@ -8,6 +8,9 @@ import { DbIcon, DB_LABELS, DB_BORDER, DB_BG, HIDDEN_TYPES } from '@/components/
 interface ConnectionFormProps {
   onSubmit: (data: CreateConnectionDto) => Promise<void>;
   onCancel?: () => void;
+  /** Pre-fills the form for editing an existing connection. Type cannot be changed. */
+  initialValues?: Partial<CreateConnectionDto> & { type: string };
+  submitLabel?: string;
 }
 
 const ALL_TYPES: ConnectionType[] = (
@@ -51,9 +54,12 @@ const initialData = (): CreateConnectionDto => ({
   ssl: false,
 });
 
-export default function ConnectionForm({ onSubmit, onCancel }: ConnectionFormProps) {
-  const [step, setStep] = useState<'pick-type' | 'configure'>('pick-type');
-  const [formData, setFormData] = useState<CreateConnectionDto>(initialData());
+export default function ConnectionForm({ onSubmit, onCancel, initialValues, submitLabel }: ConnectionFormProps) {
+  const isEditing = !!initialValues;
+  const [step, setStep] = useState<'pick-type' | 'configure'>(isEditing ? 'configure' : 'pick-type');
+  const [formData, setFormData] = useState<CreateConnectionDto>(
+    isEditing ? { ...initialData(), ...initialValues, password: '' } : initialData()
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -85,10 +91,12 @@ export default function ConnectionForm({ onSubmit, onCancel }: ConnectionFormPro
     setError(null);
     try {
       await onSubmit(formData);
-      setFormData(initialData());
-      setStep('pick-type');
+      if (!isEditing) {
+        setFormData(initialData());
+        setStep('pick-type');
+      }
     } catch (err: any) {
-      setError(err.message || 'Failed to create connection');
+      setError(err.message || (isEditing ? 'Failed to update connection' : 'Failed to create connection'));
     } finally {
       setLoading(false);
     }
@@ -135,13 +143,15 @@ export default function ConnectionForm({ onSubmit, onCancel }: ConnectionFormPro
         <DbIcon type={formData.type} size={36} className="rounded-lg overflow-hidden shadow-sm" />
         <div>
           <p className="text-sm font-semibold text-[#1a1a1a]">{DB_LABELS[formData.type]}</p>
-          <button
-            type="button"
-            onClick={handleBack}
-            className="text-xs text-[#888888] hover:text-[#1a1a1a] underline underline-offset-2 transition-colors"
-          >
-            Change database type
-          </button>
+          {!isEditing && (
+            <button
+              type="button"
+              onClick={handleBack}
+              className="text-xs text-[#888888] hover:text-[#1a1a1a] underline underline-offset-2 transition-colors"
+            >
+              Change database type
+            </button>
+          )}
         </div>
       </div>
 
@@ -225,14 +235,14 @@ export default function ConnectionForm({ onSubmit, onCancel }: ConnectionFormPro
             />
           </div>
           <div>
-            <label className={labelClass}>Password *</label>
+            <label className={labelClass}>{isEditing ? 'Password' : 'Password *'}</label>
             <input
               type="password"
-              required
+              required={!isEditing}
               value={formData.password || ''}
               onChange={(e) => setFormData({ ...formData, password: e.target.value })}
               className={inputClass}
-              placeholder="••••••••"
+              placeholder={isEditing ? 'Leave blank to keep existing' : '••••••••'}
               autoComplete="new-password"
             />
           </div>
@@ -316,7 +326,7 @@ export default function ConnectionForm({ onSubmit, onCancel }: ConnectionFormPro
           Cancel
         </Button>
         <Button type="submit" disabled={loading} className="flex-1">
-          {loading ? 'Creating…' : 'Create Connection'}
+          {loading ? (isEditing ? 'Saving…' : 'Creating…') : (submitLabel ?? (isEditing ? 'Save Changes' : 'Create Connection'))}
         </Button>
       </div>
     </form>
