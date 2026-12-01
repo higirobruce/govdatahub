@@ -36,6 +36,13 @@ export class GlossaryTerm {
   @Column('text', { array: true, default: '{}' })
   tags: string[];
 
+  @Column('text', { array: true, default: '{}' })
+  synonyms: string[];
+
+  /** e.g. [{ connectionId, schema, table, column }] */
+  @Column('jsonb', { name: 'linked_columns', default: '[]' })
+  linkedColumns: { connectionId: string; schema: string; table: string; column: string }[];
+
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
 

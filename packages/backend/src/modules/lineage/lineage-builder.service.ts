@@ -331,14 +331,14 @@ export class LineageBuilderService {
     // 9. Build nodes for pipelines
     const pipelines = await this.pipelineRepo.find({ where: { organizationId } });
     for (const pipeline of pipelines) {
-      const lastRunAt = (pipeline as any).lastRunAt ?? undefined;
+      const lastRunAt = pipeline.lastRunAt ?? undefined;
       const freshness = this.computeFreshness(lastRunAt);
       const node: LineageNode = {
         id: `pipeline-${pipeline.id}`,
         type: NodeType.PIPELINE,
         label: pipeline.name,
         metadata: {
-          status: (pipeline as any).status ?? undefined,
+          status: pipeline.status ?? undefined,
           createdAt: pipeline.createdAt,
           lastRunAt,
           ...freshness,
