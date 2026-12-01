@@ -10,6 +10,8 @@ import {
   SavedCrossQuery,
   DatasetShare,
   Dashboard,
+  Pipeline,
+  Notebook,
 } from '../../database/entities';
 import {
   LineageGraph,
@@ -39,7 +41,17 @@ export class LineageBuilderService {
     private datasetShareRepo: Repository<DatasetShare>,
     @InjectRepository(Dashboard)
     private dashboardRepo: Repository<Dashboard>,
+    @InjectRepository(Pipeline)
+    private pipelineRepo: Repository<Pipeline>,
+    @InjectRepository(Notebook)
+    private notebookRepo: Repository<Notebook>,
   ) {}
+
+  private computeFreshness(lastRunAt?: Date): { freshnessStatus: 'fresh' | 'stale' | 'unknown'; freshnessHours?: number } {
+    if (!lastRunAt) return { freshnessStatus: 'unknown' };
+    const hours = (Date.now() - lastRunAt.getTime()) / 3600000;
+    return { freshnessStatus: hours <= 24 ? 'fresh' : 'stale', freshnessHours: Math.round(hours) };
+  }
 
   async buildLineageGraph(
     organizationId: string,
@@ -166,6 +178,7 @@ export class LineageBuilderService {
 
     // 5. Build nodes and edges for transformations
     for (const transform of transformations) {
+      const freshness = this.computeFreshness(transform.lastRunAt ?? undefined);
       const node: LineageNode = {
         id: `transformation-${transform.id}`,
         type: NodeType.TRANSFORMATION,
@@ -174,6 +187,7 @@ export class LineageBuilderService {
           status: transform.status as any,
           lastRunAt: transform.lastRunAt ?? undefined,
           createdAt: transform.createdAt,
+          ...freshness,
         },
       };
       nodes.push(node);
@@ -312,6 +326,42 @@ export class LineageBuilderService {
       } catch {
         // skip on parse error
       }
+    }
+
+    // 9. Build nodes for pipelines
+    const pipelines = await this.pipelineRepo.find({ where: { organizationId } });
+    for (const pipeline of pipelines) {
+      const lastRunAt = (pipeline as any).lastRunAt ?? undefined;
+      const freshness = this.computeFreshness(lastRunAt);
+      const node: LineageNode = {
+        id: `pipeline-${pipeline.id}`,
+        type: NodeType.PIPELINE,
+        label: pipeline.name,
+        metadata: {
+          status: (pipeline as any).status ?? undefined,
+          createdAt: pipeline.createdAt,
+          lastRunAt,
+          ...freshness,
+        },
+      };
+      nodes.push(node);
+      nodeIds.add(node.id);
+    }
+
+    // 10. Build nodes for notebooks
+    const notebooks = await this.notebookRepo.find({ where: { organizationId } });
+    for (const notebook of notebooks) {
+      const node: LineageNode = {
+        id: `notebook-${notebook.id}`,
+        type: NodeType.NOTEBOOK,
+        label: notebook.name ?? 'Untitled Notebook',
+        metadata: {
+          createdAt: notebook.createdAt,
+          freshnessStatus: 'unknown',
+        },
+      };
+      nodes.push(node);
+      nodeIds.add(node.id);
     }
 
     // Apply filters from query

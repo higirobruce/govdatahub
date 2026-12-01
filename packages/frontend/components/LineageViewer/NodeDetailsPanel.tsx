@@ -1,8 +1,10 @@
 'use client';
 
+import { useState } from 'react';
 import { LineageNode, LineageEdge, NodeType } from '@/types/lineage';
 import { Button } from '@/components/ui/button';
-import { X, Database, Upload, FileText, GitBranch, Link as LinkIcon, Share2, Clock, LayoutDashboard, AlertTriangle } from 'lucide-react';
+import { X, Database, Upload, FileText, GitBranch, Link as LinkIcon, Share2, Clock, LayoutDashboard, AlertTriangle, Columns, Loader2, Workflow, BookOpen } from 'lucide-react';
+import { api } from '@/lib/api';
 
 interface NodeDetailsPanelProps {
   node: LineageNode | null;
@@ -19,6 +21,8 @@ const NODE_TYPE_LABELS: Record<string, string> = {
   [NodeType.CROSS_QUERY]: 'Cross Query',
   [NodeType.DATASET_SHARE]: 'Dataset Share',
   [NodeType.DASHBOARD]: 'Dashboard',
+  [NodeType.PIPELINE]: 'Pipeline',
+  [NodeType.NOTEBOOK]: 'Notebook',
 };
 
 const NODE_ICONS: Record<string, any> = {
@@ -29,12 +33,31 @@ const NODE_ICONS: Record<string, any> = {
   [NodeType.CROSS_QUERY]: LinkIcon,
   [NodeType.DATASET_SHARE]: Share2,
   [NodeType.DASHBOARD]: LayoutDashboard,
+  [NodeType.PIPELINE]: Workflow,
+  [NodeType.NOTEBOOK]: BookOpen,
 };
 
 export function NodeDetailsPanel({ node, onClose, allNodes = [], allEdges = [] }: NodeDetailsPanelProps) {
+  const [columnMappings, setColumnMappings] = useState<{ source: string; target: string }[] | null>(null);
+  const [loadingMappings, setLoadingMappings] = useState(false);
+
   if (!node) return null;
 
   const Icon = NODE_ICONS[node.type] ?? Database;
+
+  const handleAnalyzeColumns = async () => {
+    if (!node.id.startsWith('transformation-')) return;
+    const transformationId = node.id.replace('transformation-', '');
+    setLoadingMappings(true);
+    try {
+      const result = await api.lineage.getColumnLineage(transformationId);
+      setColumnMappings(result.mappings);
+    } catch {
+      setColumnMappings([]);
+    } finally {
+      setLoadingMappings(false);
+    }
+  };
 
   // Impact analysis: collect downstream nodes (BFS)
   const downstreamNodes: LineageNode[] = [];
@@ -175,6 +198,43 @@ export function NodeDetailsPanel({ node, onClose, allNodes = [], allEdges = [] }
             <pre>{JSON.stringify(node.metadata, null, 2)}</pre>
           </div>
         </div>
+
+        {/* Column-level lineage for transformations */}
+        {node.type === NodeType.TRANSFORMATION && (
+          <div>
+            <div className="flex items-center justify-between mb-2">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-gray-500">
+                <Columns className="w-3.5 h-3.5 text-purple-500" />
+                Column Mapping
+              </div>
+              <button
+                onClick={handleAnalyzeColumns}
+                disabled={loadingMappings}
+                className="text-[11px] px-2 py-0.5 rounded bg-purple-100 text-purple-700 hover:bg-purple-200 disabled:opacity-50 flex items-center gap-1"
+              >
+                {loadingMappings ? <Loader2 className="w-3 h-3 animate-spin" /> : null}
+                Analyze
+              </button>
+            </div>
+            {columnMappings === null && !loadingMappings && (
+              <p className="text-xs text-gray-400 italic">Click Analyze to parse column mappings from SQL.</p>
+            )}
+            {columnMappings && columnMappings.length === 0 && (
+              <p className="text-xs text-gray-400 italic">No SELECT...AS mappings found in SQL.</p>
+            )}
+            {columnMappings && columnMappings.length > 0 && (
+              <div className="space-y-1">
+                {columnMappings.map((m, i) => (
+                  <div key={i} className="flex items-center gap-2 text-xs bg-purple-50 rounded px-2 py-1">
+                    <span className="font-mono text-purple-700 truncate max-w-[40%]">{m.source}</span>
+                    <span className="text-gray-400">→</span>
+                    <span className="font-mono text-purple-900 font-medium truncate">{m.target}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Impact Analysis */}
         <div>

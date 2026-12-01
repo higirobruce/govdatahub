@@ -6,6 +6,8 @@ export enum NodeType {
   CROSS_QUERY = 'cross_query',
   DATASET_SHARE = 'dataset_share',
   DASHBOARD = 'dashboard',
+  PIPELINE = 'pipeline',
+  NOTEBOOK = 'notebook',
 }
 
 export enum EdgeType {
@@ -27,6 +29,8 @@ export interface LineageNode {
     sourceType?: string;
     tableName?: string;
     datasetType?: string;
+    freshnessStatus?: 'fresh' | 'stale' | 'unknown';
+    freshnessHours?: number;
   };
 }
 

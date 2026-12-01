@@ -24,6 +24,7 @@ export default function CatalogPage() {
   const [searchResults, setSearchResults] = useState<CatalogSearchResult[] | null>(null);
   const [isSearching, setIsSearching] = useState(false);
   const [isReindexing, setIsReindexing] = useState(false);
+  const [typeFilter, setTypeFilter] = useState('All');
 
   const { data: connections } = useSWR<Connection[]>('/connections', async () => {
     const result = await api.connections.list();
@@ -108,24 +109,82 @@ export default function CatalogPage() {
           </div>
         )}
 
-        {!isSearching && searchResults !== null && (
-          <div className="mt-4 space-y-2">
-            {searchResults.length === 0 ? (
-              <p className="text-sm text-[#aaaaaa] text-center py-4">No matches found</p>
-            ) : (
-              searchResults.map((result, idx) => (
-                <div key={`${result.object_type}-${result.object_key}-${idx}`} className="border border-[#f0f0f0] rounded-lg p-3">
-                  <div className="flex items-center justify-between gap-2 mb-1">
-                    <span className="text-xs font-mono font-medium text-[#1a1a1a] truncate">{result.object_key}</span>
-                    <span className="text-[10px] text-[#aaaaaa] shrink-0">score {result.score.toFixed(2)}</span>
-                  </div>
-                  <div className="text-[10px] uppercase tracking-wide text-[#aaaaaa] mb-1">{result.object_type}</div>
-                  <p className="text-xs text-[#555555]">{result.content}</p>
+        {!isSearching && searchResults !== null && (() => {
+          const allTypes = ['All', ...Array.from(new Set(searchResults.map((r) => r.object_type)))];
+          const filtered = typeFilter === 'All' ? searchResults : searchResults.filter((r) => r.object_type === typeFilter);
+          const TYPE_COLORS: Record<string, string> = {
+            table: 'bg-blue-100 text-blue-700',
+            staged_data: 'bg-green-100 text-green-700',
+            transformation: 'bg-purple-100 text-purple-700',
+            pipeline: 'bg-teal-100 text-teal-700',
+            query: 'bg-orange-100 text-orange-700',
+            dashboard: 'bg-red-100 text-red-700',
+          };
+          return (
+            <div className="mt-4">
+              {/* Type filter tabs */}
+              {allTypes.length > 2 && (
+                <div className="flex gap-1 mb-3 flex-wrap">
+                  {allTypes.map((t) => (
+                    <button
+                      key={t}
+                      onClick={() => setTypeFilter(t)}
+                      className={`text-[11px] px-2.5 py-1 rounded-full border transition-colors ${typeFilter === t ? 'bg-[#1a1a1a] text-white border-[#1a1a1a]' : 'border-[#e0e0e0] text-gray-600 hover:bg-gray-50'}`}
+                    >
+                      {t === 'All' ? `All (${searchResults.length})` : t}
+                    </button>
+                  ))}
                 </div>
-              ))
-            )}
-          </div>
-        )}
+              )}
+              {filtered.length === 0 ? (
+                <p className="text-sm text-[#aaaaaa] text-center py-4">No matches found</p>
+              ) : (
+                <div className="space-y-2">
+                  {filtered.map((result, idx) => (
+                    <div key={`${result.object_type}-${result.object_key}-${idx}`} className="border border-[#f0f0f0] rounded-lg p-3 hover:border-[#d0d0d0] transition-colors">
+                      <div className="flex items-center justify-between gap-2 mb-1.5">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium shrink-0 ${TYPE_COLORS[result.object_type] ?? 'bg-gray-100 text-gray-700'}`}>
+                            {result.object_type}
+                          </span>
+                          <span className="text-xs font-mono font-medium text-[#1a1a1a] truncate">{result.object_key}</span>
+                        </div>
+                        <div className="flex items-center gap-2 shrink-0">
+                          <div className="w-16 h-1.5 bg-gray-100 rounded-full overflow-hidden">
+                            <div className="h-full bg-indigo-400 rounded-full" style={{ width: `${Math.min(100, result.score * 100)}%` }} />
+                          </div>
+                          <span className="text-[10px] text-[#aaaaaa]">{result.score.toFixed(2)}</span>
+                        </div>
+                      </div>
+                      <p className="text-xs text-[#555555] leading-relaxed">{result.content}</p>
+                      <div className="flex gap-2 mt-2">
+                        {result.object_type === 'table' && (
+                          <button
+                            onClick={() => {
+                              const parts = result.object_key.split('.');
+                              const tbl = parts[parts.length - 1];
+                              const schema = parts.length > 1 ? parts[parts.length - 2] : undefined;
+                              router.push(`/query?table=${encodeURIComponent(schema ? `${schema}.${tbl}` : tbl)}&connection=${selectedConnectionId}`);
+                            }}
+                            className="text-[11px] px-2 py-0.5 rounded bg-blue-50 text-blue-700 hover:bg-blue-100"
+                          >
+                            Query
+                          </button>
+                        )}
+                        <button
+                          onClick={() => router.push('/lineage')}
+                          className="text-[11px] px-2 py-0.5 rounded bg-gray-50 text-gray-600 hover:bg-gray-100"
+                        >
+                          Lineage
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        })()}
       </div>
 
       {/* View Mode Tabs */}

@@ -532,6 +532,37 @@ export const api = {
       request('/catalog-search/reindex', { method: 'POST' }),
   },
 
+  tableMetadata: {
+    get: (connectionId: string, schemaName: string, tableName: string): Promise<any> =>
+      request(`/table-metadata/${connectionId}/${encodeURIComponent(schemaName)}/${encodeURIComponent(tableName)}`),
+    upsert: (
+      connectionId: string,
+      schemaName: string,
+      tableName: string,
+      body: { description?: string; tags?: string[]; owner?: string; classification?: string },
+    ): Promise<any> =>
+      request(
+        `/table-metadata/${connectionId}/${encodeURIComponent(schemaName)}/${encodeURIComponent(tableName)}`,
+        { method: 'PUT', body: JSON.stringify(body) },
+      ),
+  },
+
+  glossary: {
+    list: (params?: { q?: string; domain?: string }): Promise<any[]> => {
+      const qs = new URLSearchParams();
+      if (params?.q) qs.set('q', params.q);
+      if (params?.domain) qs.set('domain', params.domain);
+      const q = qs.toString();
+      return request(`/glossary${q ? `?${q}` : ''}`);
+    },
+    create: (body: { name: string; definition?: string; domain?: string; owner?: string; tags?: string[] }): Promise<any> =>
+      request('/glossary', { method: 'POST', body: JSON.stringify(body) }),
+    update: (id: string, body: { name?: string; definition?: string; domain?: string; owner?: string; tags?: string[] }): Promise<any> =>
+      request(`/glossary/${id}`, { method: 'PUT', body: JSON.stringify(body) }),
+    delete: (id: string): Promise<void> =>
+      request(`/glossary/${id}`, { method: 'DELETE' }),
+  },
+
   // Column-level metadata (descriptions, tags, owner)
   columnMetadata: {
     listForTable: (
@@ -580,6 +611,9 @@ export const api = {
         `/lineage/dataset/${datasetId}?direction=${direction}&maxDepth=${maxDepth}`
       );
     },
+
+    getColumnLineage: (transformationId: string): Promise<{ transformationId: string; mappings: Array<{ source: string; target: string }> }> =>
+      request(`/lineage/column-lineage/${transformationId}`),
   },
 
   notebooks: {

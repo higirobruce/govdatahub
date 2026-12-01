@@ -15,6 +15,8 @@ import {
   Pause,
   Clock,
   LayoutDashboard,
+  Workflow,
+  BookOpen,
 } from 'lucide-react';
 
 interface LineageNodeData {
@@ -32,6 +34,8 @@ const NODE_COLORS: Record<NodeType, string> = {
   [NodeType.CROSS_QUERY]: 'bg-indigo-50 border-indigo-300',
   [NodeType.DATASET_SHARE]: 'bg-pink-50 border-pink-300',
   [NodeType.DASHBOARD]: 'bg-orange-50 border-orange-300',
+  [NodeType.PIPELINE]: 'bg-teal-50 border-teal-300',
+  [NodeType.NOTEBOOK]: 'bg-amber-50 border-amber-300',
 };
 
 const NODE_ICONS: Record<NodeType, any> = {
@@ -42,6 +46,14 @@ const NODE_ICONS: Record<NodeType, any> = {
   [NodeType.CROSS_QUERY]: LinkIcon,
   [NodeType.DATASET_SHARE]: Share2,
   [NodeType.DASHBOARD]: LayoutDashboard,
+  [NodeType.PIPELINE]: Workflow,
+  [NodeType.NOTEBOOK]: BookOpen,
+};
+
+const FRESHNESS_DOT: Record<string, string> = {
+  fresh: 'bg-green-500',
+  stale: 'bg-amber-400',
+  unknown: 'bg-gray-300',
 };
 
 const STATUS_ICONS = {
@@ -73,17 +85,25 @@ export const LineageNode = memo(({ data }: NodeProps<LineageNodeData>) => {
           <Icon className="w-4 h-4 flex-shrink-0" />
           <span className="font-medium text-sm truncate">{label}</span>
         </div>
-        {StatusIcon && (
-          <StatusIcon
-            className={`w-4 h-4 flex-shrink-0 ${
-              metadata.status === 'failed'
-                ? 'text-red-300'
-                : metadata.status === 'paused'
-                ? 'text-yellow-300'
-                : 'text-green-300'
-            }`}
-          />
-        )}
+        <div className="flex items-center gap-1.5 flex-shrink-0">
+          {metadata.freshnessStatus && (
+            <span
+              className={`w-2 h-2 rounded-full ${FRESHNESS_DOT[metadata.freshnessStatus] ?? 'bg-gray-300'}`}
+              title={metadata.freshnessStatus === 'fresh' ? 'Fresh (< 24h)' : metadata.freshnessStatus === 'stale' ? `Stale (${metadata.freshnessHours ?? '?'}h ago)` : 'Unknown freshness'}
+            />
+          )}
+          {StatusIcon && (
+            <StatusIcon
+              className={`w-4 h-4 ${
+                metadata.status === 'failed'
+                  ? 'text-red-300'
+                  : metadata.status === 'paused'
+                  ? 'text-yellow-300'
+                  : 'text-green-300'
+              }`}
+            />
+          )}
+        </div>
       </div>
 
       {/* Body */}

@@ -172,6 +172,10 @@ function TableNode({
   const [editingColumn, setEditingColumn] = useState<string | null>(null);
   const [metaDraft, setMetaDraft] = useState({ description: '', tags: '', owner: '' });
   const [savingMeta, setSavingMeta] = useState(false);
+  const [tableMeta, setTableMeta] = useState<any>(null);
+  const [editingTableMeta, setEditingTableMeta] = useState(false);
+  const [tableMetaDraft, setTableMetaDraft] = useState({ description: '', tags: '', owner: '', classification: '' });
+  const [savingTableMeta, setSavingTableMeta] = useState(false);
   const { showToast } = useToast();
 
   const handleProfile = async (e: React.MouseEvent) => {
@@ -248,6 +252,42 @@ function TableNode({
       })
       .catch(() => {});
   }, [columns, connectionId, table.schema, table.name]);
+
+  useEffect(() => {
+    api.tableMetadata
+      .get(connectionId, table.schema, table.name)
+      .then((meta) => setTableMeta(meta))
+      .catch(() => {});
+  }, [connectionId, table.schema, table.name]);
+
+  const openTableMetaEditor = () => {
+    setTableMetaDraft({
+      description: tableMeta?.description ?? '',
+      tags: (tableMeta?.tags ?? []).join(', '),
+      owner: tableMeta?.owner ?? '',
+      classification: tableMeta?.classification ?? '',
+    });
+    setEditingTableMeta(true);
+  };
+
+  const saveTableMeta = async () => {
+    setSavingTableMeta(true);
+    try {
+      const saved = await api.tableMetadata.upsert(connectionId, table.schema, table.name, {
+        description: tableMetaDraft.description || undefined,
+        tags: tableMetaDraft.tags ? tableMetaDraft.tags.split(',').map((t) => t.trim()).filter(Boolean) : [],
+        owner: tableMetaDraft.owner || undefined,
+        classification: tableMetaDraft.classification || undefined,
+      });
+      setTableMeta(saved);
+      setEditingTableMeta(false);
+      showToast('Table metadata saved', 'success');
+    } catch {
+      showToast('Failed to save table metadata', 'error');
+    } finally {
+      setSavingTableMeta(false);
+    }
+  };
 
   const openMetaEditor = (columnName: string) => {
     const existing = columnMetaMap[columnName];
@@ -361,8 +401,92 @@ function TableNode({
               : <Sparkles className="h-3 w-3" />}
             Suggest checks
           </button>
+          <button
+            onClick={(e) => { e.stopPropagation(); openTableMetaEditor(); }}
+            className="text-xs px-1.5 py-1 text-teal-600 hover:text-teal-800 flex items-center gap-0.5"
+            title="Edit table metadata"
+          >
+            <Pencil className="h-3 w-3" />
+            Docs
+          </button>
         </div>
       </div>
+
+      {/* Table metadata display */}
+      {!editingTableMeta && tableMeta && (tableMeta.description || tableMeta.tags?.length || tableMeta.owner || tableMeta.classification) && (
+        <div className="ml-6 mt-0.5 mb-1 px-2 py-1 bg-teal-50/60 border border-teal-100 rounded text-[10px] space-y-0.5">
+          {tableMeta.description && <p className="text-[#555555]">{tableMeta.description}</p>}
+          <div className="flex flex-wrap gap-1">
+            {tableMeta.classification && (
+              <span className="px-1.5 py-0.5 bg-teal-100 text-teal-700 rounded-full">{tableMeta.classification}</span>
+            )}
+            {tableMeta.owner && (
+              <span className="px-1.5 py-0.5 bg-blue-100 text-blue-700 rounded-full">{tableMeta.owner}</span>
+            )}
+            {(tableMeta.tags ?? []).map((tag: string) => (
+              <span key={tag} className="px-1.5 py-0.5 bg-gray-100 text-gray-600 rounded-full flex items-center gap-0.5">
+                <Tag className="h-2 w-2" />{tag}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Table metadata editor */}
+      {editingTableMeta && (
+        <div className="ml-6 mt-1 mb-1 p-2 bg-white border border-teal-200 rounded shadow-sm space-y-1.5" onClick={(e) => e.stopPropagation()}>
+          <p className="text-[10px] font-semibold text-teal-700 mb-1">Edit table metadata</p>
+          <input
+            autoFocus
+            type="text"
+            placeholder="Description…"
+            value={tableMetaDraft.description}
+            onChange={(e) => setTableMetaDraft((d) => ({ ...d, description: e.target.value }))}
+            className="w-full text-[11px] border border-[#e0e0e0] rounded px-2 py-1 outline-none focus:border-teal-400"
+          />
+          <input
+            type="text"
+            placeholder="Tags (comma-separated)"
+            value={tableMetaDraft.tags}
+            onChange={(e) => setTableMetaDraft((d) => ({ ...d, tags: e.target.value }))}
+            className="w-full text-[11px] border border-[#e0e0e0] rounded px-2 py-1 outline-none focus:border-teal-400"
+          />
+          <input
+            type="text"
+            placeholder="Owner"
+            value={tableMetaDraft.owner}
+            onChange={(e) => setTableMetaDraft((d) => ({ ...d, owner: e.target.value }))}
+            className="w-full text-[11px] border border-[#e0e0e0] rounded px-2 py-1 outline-none focus:border-teal-400"
+          />
+          <select
+            value={tableMetaDraft.classification}
+            onChange={(e) => setTableMetaDraft((d) => ({ ...d, classification: e.target.value }))}
+            className="w-full text-[11px] border border-[#e0e0e0] rounded px-2 py-1 outline-none focus:border-teal-400 bg-white"
+          >
+            <option value="">Classification…</option>
+            <option value="Public">Public</option>
+            <option value="Internal">Internal</option>
+            <option value="Confidential">Confidential</option>
+            <option value="Restricted">Restricted</option>
+          </select>
+          <div className="flex gap-1 justify-end">
+            <button
+              onClick={() => setEditingTableMeta(false)}
+              className="text-[10px] px-2 py-0.5 rounded border border-[#e0e0e0] text-[#777] hover:bg-gray-50 flex items-center gap-0.5"
+            >
+              <X className="h-2.5 w-2.5" /> Cancel
+            </button>
+            <button
+              onClick={saveTableMeta}
+              disabled={savingTableMeta}
+              className="text-[10px] px-2 py-0.5 rounded bg-teal-600 text-white hover:bg-teal-700 disabled:opacity-50 flex items-center gap-0.5"
+            >
+              {savingTableMeta ? <Loader2 className="h-2.5 w-2.5 animate-spin" /> : <Check className="h-2.5 w-2.5" />}
+              Save
+            </button>
+          </div>
+        </div>
+      )}
 
       {(isProfileLoading || profileData) && (
         <div className="ml-6 mt-1">

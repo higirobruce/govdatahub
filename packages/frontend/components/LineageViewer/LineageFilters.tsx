@@ -21,6 +21,8 @@ const NODE_TYPE_LABELS = {
   [NodeType.CROSS_QUERY]: 'Cross Queries',
   [NodeType.DATASET_SHARE]: 'Dataset Shares',
   [NodeType.DASHBOARD]: 'Dashboards',
+  [NodeType.PIPELINE]: 'Pipelines',
+  [NodeType.NOTEBOOK]: 'Notebooks',
 };
 
 const ALL_NODE_TYPES = Object.values(NodeType);

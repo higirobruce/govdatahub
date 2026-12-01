@@ -50,3 +50,5 @@ export { MatchDecision } from './match-decision.entity';
 export type { CandidateDecision, MatchVerdict } from './match-decision.entity';
 export { MatchGoldPair } from './match-gold-pair.entity';
 export { ColumnMetadata } from './column-metadata.entity';
+export { TableMetadata } from './table-metadata.entity';
+export { GlossaryTerm } from './glossary-term.entity';
