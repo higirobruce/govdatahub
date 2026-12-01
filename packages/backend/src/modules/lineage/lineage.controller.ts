@@ -53,7 +53,7 @@ export class LineageController {
     });
     if (!transformation) return { mappings: [] };
 
-    const sql: string = (transformation as any).query ?? '';
+    const sql: string = transformation.sqlQuery ?? '';
     const mappings: { source: string; target: string }[] = [];
     const selectMatch = sql.match(/SELECT\s+([\s\S]+?)\s+FROM/i);
     if (selectMatch) {
