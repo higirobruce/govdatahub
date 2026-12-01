@@ -8,4 +8,6 @@ export interface ICatalogClient {
   upsertPipeline(payload: any): Promise<void>;
   putLineage(payload: any): Promise<void>;
   postQueryHistory(payload: any): Promise<void>;
+  /** Flush accumulated lineage in one HTTP batch. Called once after all putLineage calls. */
+  flushLineage?(): Promise<{ synced: number; errors: string[] }>;
 }

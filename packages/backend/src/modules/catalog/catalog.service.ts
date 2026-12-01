@@ -291,6 +291,8 @@ export class CatalogService {
     const result = new SyncResult();
     try {
       const graph = await this.lineageBuilderService.buildLineageGraph(organizationId, {});
+      let edgesAccumulated = 0;
+
       for (const edge of graph.edges) {
         try {
           await this.activeClient.putLineage({
@@ -301,9 +303,21 @@ export class CatalogService {
           });
           result.synced++;
           result.categories.lineage++;
+          edgesAccumulated++;
         } catch (err: any) {
           result.errors.push(`lineage edge ${edge.id}: ${err.message}`);
         }
+      }
+
+      // For clients that accumulate lineage (e.g. DataHub), flush the batch now.
+      // The flush returns the actual HTTP push count; replace the accumulation count.
+      if (this.activeClient.flushLineage) {
+        result.synced -= edgesAccumulated;
+        result.categories.lineage -= edgesAccumulated;
+        const { synced, errors } = await this.activeClient.flushLineage();
+        result.synced += synced;
+        result.categories.lineage += synced;
+        result.errors.push(...errors);
       }
     } catch (err: any) {
       result.errors.push(`syncLineage: ${err.message}`);
