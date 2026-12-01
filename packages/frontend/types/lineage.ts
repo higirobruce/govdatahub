@@ -5,6 +5,7 @@ export enum NodeType {
   TRANSFORMATION = 'transformation',
   CROSS_QUERY = 'cross_query',
   DATASET_SHARE = 'dataset_share',
+  DASHBOARD = 'dashboard',
 }
 
 export enum EdgeType {

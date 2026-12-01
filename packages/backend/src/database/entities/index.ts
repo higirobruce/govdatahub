@@ -49,3 +49,4 @@ export type { MatchMember } from './match-entity.entity';
 export { MatchDecision } from './match-decision.entity';
 export type { CandidateDecision, MatchVerdict } from './match-decision.entity';
 export { MatchGoldPair } from './match-gold-pair.entity';
+export { ColumnMetadata } from './column-metadata.entity';

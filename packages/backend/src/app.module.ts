@@ -68,6 +68,7 @@ import { AdminModule } from './modules/admin/admin.module';
 import { AlertsModule } from './modules/alerts/alerts.module';
 import { CatalogSearchModule } from './modules/catalog-search/catalog-search.module';
 import { MatchingModule } from './modules/matching/matching.module';
+import { ColumnMetadataModule } from './modules/column-metadata/column-metadata.module';
 
 @Module({
   imports: [
@@ -171,6 +172,7 @@ import { MatchingModule } from './modules/matching/matching.module';
     AlertsModule,
     CatalogSearchModule,
     MatchingModule,
+    ColumnMetadataModule,
   ],
   controllers: [AppController],
   providers: [

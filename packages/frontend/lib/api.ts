@@ -532,6 +532,29 @@ export const api = {
       request('/catalog-search/reindex', { method: 'POST' }),
   },
 
+  // Column-level metadata (descriptions, tags, owner)
+  columnMetadata: {
+    listForTable: (
+      connectionId: string,
+      schemaName: string,
+      tableName: string,
+    ): Promise<any[]> =>
+      request(
+        `/column-metadata/${connectionId}/${encodeURIComponent(schemaName)}/${encodeURIComponent(tableName)}`,
+      ),
+    upsert: (
+      connectionId: string,
+      schemaName: string,
+      tableName: string,
+      columnName: string,
+      body: { description?: string; tags?: string[]; owner?: string },
+    ): Promise<any> =>
+      request(
+        `/column-metadata/${connectionId}/${encodeURIComponent(schemaName)}/${encodeURIComponent(tableName)}/${encodeURIComponent(columnName)}`,
+        { method: 'PUT', body: JSON.stringify(body) },
+      ),
+  },
+
   lineage: {
     getGraph: (params?: any): Promise<any> => {
       const searchParams = new URLSearchParams();

@@ -8,6 +8,7 @@ import {
   TransformationRun,
   SavedCrossQuery,
   DatasetShare,
+  Dashboard,
 } from '../../database/entities';
 import { LineageController } from './lineage.controller';
 import { LineageBuilderService } from './lineage-builder.service';
@@ -22,6 +23,7 @@ import { LineageBuilderService } from './lineage-builder.service';
       TransformationRun,
       SavedCrossQuery,
       DatasetShare,
+      Dashboard,
     ]),
   ],
   controllers: [LineageController],

@@ -1,36 +1,62 @@
 'use client';
 
-import { LineageNode, NodeType } from '@/types/lineage';
+import { LineageNode, LineageEdge, NodeType } from '@/types/lineage';
 import { Button } from '@/components/ui/button';
-import { X, Database, Upload, FileText, GitBranch, Link as LinkIcon, Share2, Clock } from 'lucide-react';
+import { X, Database, Upload, FileText, GitBranch, Link as LinkIcon, Share2, Clock, LayoutDashboard, AlertTriangle } from 'lucide-react';
 
 interface NodeDetailsPanelProps {
   node: LineageNode | null;
   onClose: () => void;
+  allNodes?: LineageNode[];
+  allEdges?: LineageEdge[];
 }
 
-const NODE_TYPE_LABELS = {
+const NODE_TYPE_LABELS: Record<string, string> = {
   [NodeType.CONNECTION]: 'Connection',
   [NodeType.IMPORT_JOB]: 'Import Job',
   [NodeType.STAGED_DATA]: 'Staged Data',
   [NodeType.TRANSFORMATION]: 'Transformation',
   [NodeType.CROSS_QUERY]: 'Cross Query',
   [NodeType.DATASET_SHARE]: 'Dataset Share',
+  [NodeType.DASHBOARD]: 'Dashboard',
 };
 
-const NODE_ICONS = {
+const NODE_ICONS: Record<string, any> = {
   [NodeType.CONNECTION]: Database,
   [NodeType.IMPORT_JOB]: Upload,
   [NodeType.STAGED_DATA]: FileText,
   [NodeType.TRANSFORMATION]: GitBranch,
   [NodeType.CROSS_QUERY]: LinkIcon,
   [NodeType.DATASET_SHARE]: Share2,
+  [NodeType.DASHBOARD]: LayoutDashboard,
 };
 
-export function NodeDetailsPanel({ node, onClose }: NodeDetailsPanelProps) {
+export function NodeDetailsPanel({ node, onClose, allNodes = [], allEdges = [] }: NodeDetailsPanelProps) {
   if (!node) return null;
 
-  const Icon = NODE_ICONS[node.type];
+  const Icon = NODE_ICONS[node.type] ?? Database;
+
+  // Impact analysis: collect downstream nodes (BFS)
+  const downstreamNodes: LineageNode[] = [];
+  if (allEdges.length && allNodes.length) {
+    const nodeMap = new Map(allNodes.map((n) => [n.id, n]));
+    const visited = new Set<string>();
+    const queue = [node.id];
+    while (queue.length) {
+      const current = queue.shift()!;
+      if (visited.has(current)) continue;
+      visited.add(current);
+      for (const edge of allEdges) {
+        if (edge.source === current && !visited.has(edge.target)) {
+          queue.push(edge.target);
+          const downstream = nodeMap.get(edge.target);
+          if (downstream && downstream.id !== node.id) {
+            downstreamNodes.push(downstream);
+          }
+        }
+      }
+    }
+  }
 
   return (
     <div className="fixed inset-y-0 right-0 w-96 bg-white border-l border-gray-200 shadow-xl overflow-y-auto z-50">
@@ -145,9 +171,38 @@ export function NodeDetailsPanel({ node, onClose }: NodeDetailsPanelProps) {
         {/* Metadata Section */}
         <div>
           <div className="text-xs font-medium text-gray-500 mb-2">Metadata</div>
-          <div className="bg-gray-50 rounded-lg p-3 text-xs font-mono text-gray-700 overflow-auto max-h-64">
+          <div className="bg-gray-50 rounded-lg p-3 text-xs font-mono text-gray-700 overflow-auto max-h-48">
             <pre>{JSON.stringify(node.metadata, null, 2)}</pre>
           </div>
+        </div>
+
+        {/* Impact Analysis */}
+        <div>
+          <div className="flex items-center gap-1.5 text-xs font-medium text-gray-500 mb-2">
+            <AlertTriangle className="w-3.5 h-3.5 text-amber-500" />
+            Impact Analysis — Downstream
+          </div>
+          {downstreamNodes.length === 0 ? (
+            <p className="text-xs text-gray-400 italic">No downstream dependencies found.</p>
+          ) : (
+            <div className="space-y-1">
+              {downstreamNodes.map((n) => {
+                const DIcon = NODE_ICONS[n.type] ?? Database;
+                return (
+                  <div
+                    key={n.id}
+                    className="flex items-center gap-2 px-2 py-1.5 bg-amber-50 border border-amber-100 rounded text-xs"
+                  >
+                    <DIcon className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                    <span className="text-gray-700 truncate">{n.label}</span>
+                    <span className="ml-auto text-[10px] text-amber-600 shrink-0">
+                      {NODE_TYPE_LABELS[n.type] ?? n.type}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
     </div>

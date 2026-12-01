@@ -9,6 +9,7 @@ import {
   TransformationRun,
   SavedCrossQuery,
   DatasetShare,
+  Dashboard,
 } from '../../database/entities';
 import {
   LineageGraph,
@@ -36,6 +37,8 @@ export class LineageBuilderService {
     private crossQueryRepo: Repository<SavedCrossQuery>,
     @InjectRepository(DatasetShare)
     private datasetShareRepo: Repository<DatasetShare>,
+    @InjectRepository(Dashboard)
+    private dashboardRepo: Repository<Dashboard>,
   ) {}
 
   async buildLineageGraph(
@@ -275,7 +278,43 @@ export class LineageBuilderService {
       }
     }
 
-    // 8. Apply filters from query
+    // 8. Build nodes and edges for dashboards
+    const dashboards = await this.dashboardRepo.find({ where: { organizationId } });
+    for (const dashboard of dashboards) {
+      const node: LineageNode = {
+        id: `dashboard-${dashboard.id}`,
+        type: NodeType.DASHBOARD,
+        label: dashboard.name,
+        metadata: {
+          createdAt: dashboard.createdAt,
+        },
+      };
+      nodes.push(node);
+      nodeIds.add(node.id);
+
+      // Edge: source connection -> dashboard for each widget with a dataSource
+      try {
+        const widgets = Array.isArray(dashboard.widgets) ? (dashboard.widgets as any[]) : [];
+        const usedConnIds = new Set<string>();
+        for (const widget of widgets) {
+          const connId = widget?.dataSource?.connectionId;
+          if (connId && !usedConnIds.has(connId) && nodeIds.has(`connection-${connId}`)) {
+            usedConnIds.add(connId);
+            edges.push({
+              id: `conn-${connId}-dashboard-${dashboard.id}`,
+              source: `connection-${connId}`,
+              target: `dashboard-${dashboard.id}`,
+              type: EdgeType.DERIVED_FROM,
+              label: 'visualized in',
+            });
+          }
+        }
+      } catch {
+        // skip on parse error
+      }
+    }
+
+    // Apply filters from query
     let filteredNodes = nodes;
     let filteredEdges = edges;
 

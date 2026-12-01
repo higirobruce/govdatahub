@@ -14,6 +14,7 @@ import {
   XCircle,
   Pause,
   Clock,
+  LayoutDashboard,
 } from 'lucide-react';
 
 interface LineageNodeData {
@@ -23,22 +24,24 @@ interface LineageNodeData {
   onClick?: () => void;
 }
 
-const NODE_COLORS = {
+const NODE_COLORS: Record<NodeType, string> = {
   [NodeType.CONNECTION]: 'bg-blue-50 border-blue-300',
   [NodeType.IMPORT_JOB]: 'bg-green-50 border-green-300',
   [NodeType.STAGED_DATA]: 'bg-yellow-50 border-yellow-300',
   [NodeType.TRANSFORMATION]: 'bg-purple-50 border-purple-300',
   [NodeType.CROSS_QUERY]: 'bg-indigo-50 border-indigo-300',
   [NodeType.DATASET_SHARE]: 'bg-pink-50 border-pink-300',
+  [NodeType.DASHBOARD]: 'bg-orange-50 border-orange-300',
 };
 
-const NODE_ICONS = {
+const NODE_ICONS: Record<NodeType, any> = {
   [NodeType.CONNECTION]: Database,
   [NodeType.IMPORT_JOB]: Upload,
   [NodeType.STAGED_DATA]: FileText,
   [NodeType.TRANSFORMATION]: GitBranch,
   [NodeType.CROSS_QUERY]: LinkIcon,
   [NodeType.DATASET_SHARE]: Share2,
+  [NodeType.DASHBOARD]: LayoutDashboard,
 };
 
 const STATUS_ICONS = {

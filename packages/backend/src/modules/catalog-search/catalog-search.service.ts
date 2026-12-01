@@ -1,8 +1,8 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, MoreThan, Repository } from 'typeorm';
 import { v4 as uuidv4 } from 'uuid';
-import { StagedData } from '../../database/entities';
+import { StagedData, Transformation, Pipeline, QueryHistory, Dashboard } from '../../database/entities';
 import { EmbeddingsService } from './embeddings.service';
 import { SettingsService } from '../settings/settings.service';
 import { ConnectionsService } from '../connections/connections.service';
@@ -37,6 +37,14 @@ export class CatalogSearchService {
     private readonly schemaService: SchemaService,
     @InjectRepository(StagedData)
     private readonly stagedDataRepository: Repository<StagedData>,
+    @InjectRepository(Transformation)
+    private readonly transformationRepository: Repository<Transformation>,
+    @InjectRepository(Pipeline)
+    private readonly pipelineRepository: Repository<Pipeline>,
+    @InjectRepository(QueryHistory)
+    private readonly queryHistoryRepository: Repository<QueryHistory>,
+    @InjectRepository(Dashboard)
+    private readonly dashboardRepository: Repository<Dashboard>,
     private readonly dataSource: DataSource,
   ) {}
 
@@ -135,6 +143,55 @@ export class CatalogSearchService {
         objectType: 'staged',
         objectKey: `staged:${staged.id}`,
         content: `${staged.tableName} — columns: ${columnNames}`,
+      });
+    }
+
+    // Index transformations
+    const transformations = await this.transformationRepository.find({ where: { organizationId } });
+    for (const t of transformations) {
+      documents.push({
+        objectType: 'transformation',
+        objectKey: `transformation:${t.id}`,
+        content: [t.name, t.description, t.status].filter(Boolean).join(' — '),
+      });
+    }
+
+    // Index pipelines
+    const pipelines = await this.pipelineRepository.find({ where: { organizationId } });
+    for (const p of pipelines) {
+      documents.push({
+        objectType: 'pipeline',
+        objectKey: `pipeline:${p.id}`,
+        content: [p.name, p.description, p.status].filter(Boolean).join(' — '),
+      });
+    }
+
+    // Index recent queries (last 7 days, up to 200)
+    const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const queries = await this.queryHistoryRepository.find({
+      where: { organizationId, executedAt: MoreThan(since) } as any,
+      order: { executedAt: 'DESC' },
+      take: 200,
+    });
+    for (const q of queries) {
+      const snippet = (q.sqlQuery || '').slice(0, 300);
+      documents.push({
+        objectType: 'query',
+        objectKey: `query:${q.id}`,
+        content: snippet,
+      });
+    }
+
+    // Index dashboards
+    const dashboards = await this.dashboardRepository.find({ where: { organizationId } });
+    for (const d of dashboards) {
+      const widgetTitles = Array.isArray(d.widgets)
+        ? (d.widgets as any[]).map((w: any) => w.title || '').filter(Boolean).join(', ')
+        : '';
+      documents.push({
+        objectType: 'dashboard',
+        objectKey: `dashboard:${d.id}`,
+        content: [d.name, d.description, widgetTitles].filter(Boolean).join(' — '),
       });
     }
 
